@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { ClerkFailed, useAuth } from '@clerk/react';
 import { AppShell } from '../components/layout/AppShell';
 import { LandingPage } from '../pages/public/LandingPage';
 import { LoginPage } from '../pages/public/LoginPage';
@@ -21,13 +22,26 @@ import { HistoryPage } from '../pages/learning/HistoryPage';
 import { AnalyticsPage } from '../pages/learning/AnalyticsPage';
 import { ProfilePage } from '../pages/account/ProfilePage';
 import { SettingsPage } from '../pages/account/SettingsPage';
-import { useAppStore } from '../store/useAppStore';
 
 function AuthGate({ children }: { children: ReactNode }) {
-  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const { isLoaded, isSignedIn } = useAuth();
   const location = useLocation();
 
-  if (!isAuthenticated) {
+  if (!isLoaded) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F8FAFC] text-[#172033]">
+        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#E5E7EB] border-t-[#635BDB]" />
+        <p className="text-xs font-medium text-[#64748B]">Verifying your session…</p>
+        <ClerkFailed>
+          <p className="mt-2 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            Could not initialize Clerk authentication. Check your publishable key and network connection.
+          </p>
+        </ClerkFailed>
+      </div>
+    );
+  }
+
+  if (!isSignedIn) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
@@ -37,14 +51,22 @@ function AuthGate({ children }: { children: ReactNode }) {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Public pages */}
+      {/* Public & Clerk auth routes */}
       <Route path="/" element={<LandingPage />} />
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/signup" element={<SignupPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/onboarding" element={<OnboardingPage />} />
+      <Route path="/login/*" element={<LoginPage />} />
+      <Route path="/signup/*" element={<SignupPage />} />
+      <Route path="/forgot-password/*" element={<ForgotPasswordPage />} />
 
-      {/* Authenticated application shell */}
+      {/* Authenticated onboarding & application shell */}
+      <Route
+        path="/onboarding"
+        element={
+          <AuthGate>
+            <OnboardingPage />
+          </AuthGate>
+        }
+      />
+
       <Route
         element={
           <AuthGate>

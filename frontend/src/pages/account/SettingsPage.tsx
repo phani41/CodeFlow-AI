@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Bell, Download, Lock, Monitor, RotateCcw, Shield } from 'lucide-react';
+import { useClerk, useUser } from '@clerk/react';
+import { Bell, Download, KeyRound, Monitor, RotateCcw, Shield } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -7,6 +8,8 @@ import { Modal } from '../../components/ui/Modal';
 import { useAppStore } from '../../store/useAppStore';
 
 export function SettingsPage() {
+  const { user } = useUser();
+  const { openUserProfile } = useClerk();
   const settings = useAppStore((s) => s.settings);
   const profile = useAppStore((s) => s.profile);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -14,11 +17,13 @@ export function SettingsPage() {
   const notify = useAppStore((s) => s.notify);
 
   const [resetModalOpen, setResetModalOpen] = useState(false);
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
 
   const handleExportDemoData = () => {
-    const payload = JSON.stringify({ profile, settings, exportedAt: new Date().toISOString() }, null, 2);
+    const payload = JSON.stringify(
+      { profile, settings, exportedAt: new Date().toISOString() },
+      null,
+      2
+    );
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -26,7 +31,7 @@ export function SettingsPage() {
     link.download = 'codeflow-ai-profile-export.json';
     link.click();
     URL.revokeObjectURL(url);
-    notify('Exported demo profile & settings JSON.');
+    notify('Exported learning profile & settings JSON.');
   };
 
   return (
@@ -34,7 +39,7 @@ export function SettingsPage() {
       <PageHeader
         eyebrow="Workspace & Account Preferences"
         title="Settings"
-        description="Configure code editor theme, execution replay speed, notification alerts, and demo account controls."
+        description="Configure code editor theme, execution replay speed, notification alerts, and Clerk security controls."
       />
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -201,69 +206,31 @@ export function SettingsPage() {
             <Shield className="h-4 w-4" />
           </span>
           <div>
-            <h2 className="text-sm font-bold text-[#172033]">Account & Demo Data Controls</h2>
+            <h2 className="text-sm font-bold text-[#172033]">Account & Security (Clerk)</h2>
             <p className="text-xs text-[#64748B]">
-              Signed in as {profile.email} (Frontend Demo Mode)
+              Signed in via Clerk as {user?.primaryEmailAddress?.emailAddress || profile.email}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <Button variant="outline" onClick={() => setPasswordModalOpen(true)}>
-            <Lock className="h-4 w-4" /> Change Password (Demo)
+          <Button variant="outline" onClick={() => openUserProfile()}>
+            <KeyRound className="h-4 w-4" /> Manage Security & Password in Clerk
           </Button>
           <Button variant="outline" onClick={handleExportDemoData}>
             <Download className="h-4 w-4" /> Export Preferences JSON
           </Button>
           <Button variant="danger" onClick={() => setResetModalOpen(true)}>
-            <RotateCcw className="h-4 w-4" /> Reset Demo Workspace
+            <RotateCcw className="h-4 w-4" /> Reset Learning Data
           </Button>
         </div>
       </section>
 
       <Modal
-        open={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-        title="Change Password (Demo)"
-        description="Simulates updating credentials without a live auth backend."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setPasswordModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                if (newPassword.length < 8) {
-                  notify('Enter at least 8 characters.', 'error');
-                  return;
-                }
-                setNewPassword('');
-                setPasswordModalOpen(false);
-                notify('Demo password update confirmed.');
-              }}
-            >
-              Update Password
-            </Button>
-          </>
-        }
-      >
-        <label className="block text-xs font-semibold text-[#172033]">
-          New password
-          <input
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="At least 8 characters"
-            className="mt-1.5 h-10 w-full rounded-[10px] border border-[#E5E7EB] px-3 text-sm outline-none focus:border-[#635BDB]"
-          />
-        </label>
-      </Modal>
-
-      <Modal
         open={resetModalOpen}
         onClose={() => setResetModalOpen(false)}
-        title="Reset Demo Workspace?"
-        description="This restores sample sessions, predictions, tutor conversations, and learning progress back to the initial mock defaults."
+        title="Reset Learning Demo Data?"
+        description="This restores sample sessions, predictions, tutor conversations, and learning progress back to starter defaults while keeping you signed into Clerk."
         footer={
           <>
             <Button variant="outline" onClick={() => setResetModalOpen(false)}>
@@ -282,7 +249,7 @@ export function SettingsPage() {
         }
       >
         <p className="text-xs leading-relaxed text-[#64748B]">
-          Any custom playground snippets saved in local demo history or modified profile details will revert to the starter student profile.
+          Your Clerk authentication session will stay active; only local CodeFlow AI practice records will reset.
         </p>
       </Modal>
     </div>

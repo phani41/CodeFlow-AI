@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useUser } from '@clerk/react';
 import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { Button } from '../../components/ui/Button';
@@ -10,8 +11,8 @@ import { cn } from '../../utils/cn';
 
 export function OnboardingPage() {
   const navigate = useNavigate();
+  const { user } = useUser();
   const profile = useAppStore((s) => s.profile);
-  const login = useAppStore((s) => s.login);
   const updateProfile = useAppStore((s) => s.updateProfile);
   const notify = useAppStore((s) => s.notify);
 
@@ -22,20 +23,18 @@ export function OnboardingPage() {
   const [goals, setGoals] = useState<string[]>(profile.learningGoals);
   const [topics, setTopics] = useState<string[]>(profile.topicsOfInterest);
 
+  useEffect(() => {
+    if (user?.fullName) {
+      setName(user.fullName);
+    }
+  }, [user?.fullName]);
+
   const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
     setter(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
   };
 
   const finishOnboarding = () => {
-    const cleanName = name.trim() || 'Arjun Verma';
-    login({
-      name: cleanName,
-      experience,
-      preferredLanguage: language,
-      learningGoals: goals.length ? goals : [ONBOARDING_GOALS[0]],
-      topicsOfInterest: topics.length ? topics : ['Loops', 'Functions'],
-      onboardingComplete: true,
-    });
+    const cleanName = name.trim() || user?.fullName || 'Student';
     updateProfile({
       name: cleanName,
       experience,
@@ -51,7 +50,7 @@ export function OnboardingPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] px-4 py-8 sm:px-6">
       <div className="mx-auto flex max-w-2xl items-center justify-between">
-        <Link to="/">
+        <Link to="/dashboard">
           <BrandLogo />
         </Link>
         <span className="rounded-full bg-[#EEF0FF] px-3 py-1 text-xs font-semibold text-[#635BDB]">
@@ -60,7 +59,6 @@ export function OnboardingPage() {
       </div>
 
       <div className="mx-auto mt-8 max-w-2xl rounded-[14px] border border-[#E5E7EB] bg-white p-6 shadow-card sm:p-8">
-        {/* Progress bar */}
         <div className="mb-6 grid grid-cols-3 gap-2">
           {[1, 2, 3].map((n) => (
             <div
@@ -234,7 +232,7 @@ export function OnboardingPage() {
             <div className="rounded-[12px] border border-[#E5E7EB] bg-[#F8FAFC] p-4 text-xs text-[#64748B]">
               <p className="font-semibold text-[#172033]">Setup Summary</p>
               <p className="mt-1">
-                Student: <strong className="text-[#172033]">{name || 'Arjun Verma'}</strong> ·{' '}
+                Student: <strong className="text-[#172033]">{name || 'Student'}</strong> ·{' '}
                 {experience} · {language} · {goals.length} goal(s) · {topics.length} topic(s)
               </p>
             </div>
@@ -247,8 +245,8 @@ export function OnboardingPage() {
               <ArrowLeft className="h-4 w-4" /> Previous
             </Button>
           ) : (
-            <Link to="/login" className="text-xs font-semibold text-[#64748B] hover:text-[#172033]">
-              Back to Login
+            <Link to="/dashboard" className="text-xs font-semibold text-[#64748B] hover:text-[#172033]">
+              Skip to Dashboard
             </Link>
           )}
 

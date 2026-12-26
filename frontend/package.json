@@ -10,6 +10,7 @@
     "test": "vitest run --maxWorkers=1"
   },
   "dependencies": {
+    "@clerk/react": "^6.22.4",
     "@monaco-editor/react": "^4.7.0",
     "@xyflow/react": "^12.3.6",
     "firebase": "^13.5.1",

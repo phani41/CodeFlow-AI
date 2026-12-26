@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Show, UserButton } from '@clerk/react';
 import {
   Activity,
   ArrowRight,
@@ -21,7 +22,6 @@ import {
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../../components/ui/BrandLogo';
-import { useAppStore } from '../../store/useAppStore';
 
 const CORE_FEATURES = [
   {
@@ -110,22 +110,20 @@ const FAQS = [
     a: 'Standard compilers only show final output or an error message. CodeFlow AI pairs a dark coding workspace with predict-first checks, step-by-step variable & stack visualization, what-if comparisons, and personalized misconception tracking.',
   },
   {
-    q: 'What is included in this frontend demonstration release?',
-    a: 'All 20 screens—including the Monaco Code Playground, Execution Visualizer, Predict Output, AI Tutor, Misconception Detector, What-If Simulator, Bug Replay, Test Generator, Learning Path, and Analytics—run interactively using curated frontend mock data.',
+    q: 'How does authentication work in CodeFlow AI?',
+    a: 'Student sign-up, login, verification, Google OAuth, and session protection are handled by Clerk, while the coding workspace, visualization traces, and analytics run seamlessly in frontend demo mode.',
   },
   {
-    q: 'Can I explore the full workspace right away?',
-    a: 'Yes. Sign up in seconds or choose Continue as Demo Student on the Login page to enter the full dashboard and workspace immediately.',
+    q: 'Can I explore the workspace after signing in?',
+    a: 'Yes. Sign in or register via Clerk on /login or /signup and you will be routed straight into your protected CodeFlow AI dashboard and interactive workspace.',
   },
 ];
 
 export function LandingPage() {
-  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#172033]">
-      {/* Navbar */}
       <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex items-center">
@@ -148,29 +146,29 @@ export function LandingPage() {
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            {isAuthenticated ? (
+            <Show when="signed-in">
               <Link
                 to="/dashboard"
                 className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#5249C9]"
               >
                 Open Dashboard <ArrowRight className="h-4 w-4" />
               </Link>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="rounded-[10px] px-3.5 py-2 text-sm font-semibold text-[#172033] hover:bg-[#F1F5F9]"
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/signup"
-                  className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#5249C9]"
-                >
-                  Sign Up <ArrowRight className="h-4 w-4" />
-                </Link>
-              </>
-            )}
+              <UserButton />
+            </Show>
+            <Show when="signed-out">
+              <Link
+                to="/login"
+                className="rounded-[10px] px-3.5 py-2 text-sm font-semibold text-[#172033] hover:bg-[#F1F5F9]"
+              >
+                Login
+              </Link>
+              <Link
+                to="/signup"
+                className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#5249C9]"
+              >
+                Sign Up <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Show>
           </div>
 
           <button
@@ -196,18 +194,28 @@ export function LandingPage() {
                 Architecture
               </a>
               <div className="mt-2 flex gap-2 border-t border-[#E5E7EB] pt-3">
-                <Link
-                  to="/login"
-                  className="flex-1 rounded-[10px] border border-[#E5E7EB] py-2 text-center font-semibold text-[#172033]"
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/signup"
-                  className="flex-1 rounded-[10px] bg-[#635BDB] py-2 text-center font-semibold text-white"
-                >
-                  Sign Up
-                </Link>
+                <Show when="signed-in">
+                  <Link
+                    to="/dashboard"
+                    className="flex-1 rounded-[10px] bg-[#635BDB] py-2 text-center font-semibold text-white"
+                  >
+                    Open Dashboard
+                  </Link>
+                </Show>
+                <Show when="signed-out">
+                  <Link
+                    to="/login"
+                    className="flex-1 rounded-[10px] border border-[#E5E7EB] py-2 text-center font-semibold text-[#172033]"
+                  >
+                    Login
+                  </Link>
+                  <Link
+                    to="/signup"
+                    className="flex-1 rounded-[10px] bg-[#635BDB] py-2 text-center font-semibold text-white"
+                  >
+                    Sign Up
+                  </Link>
+                </Show>
               </div>
             </div>
           </div>
@@ -230,12 +238,22 @@ export function LandingPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <Link
-                to={isAuthenticated ? '/dashboard' : '/signup'}
-                className="inline-flex items-center gap-2 rounded-[12px] bg-[#635BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5249C9]"
-              >
-                Start Learning <ArrowRight className="h-4 w-4" />
-              </Link>
+              <Show when="signed-in">
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center gap-2 rounded-[12px] bg-[#635BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5249C9]"
+                >
+                  Start Learning <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Show>
+              <Show when="signed-out">
+                <Link
+                  to="/signup"
+                  className="inline-flex items-center gap-2 rounded-[12px] bg-[#635BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5249C9]"
+                >
+                  Start Learning <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Show>
               <a
                 href="#features"
                 className="inline-flex items-center gap-2 rounded-[12px] border border-[#E5E7EB] bg-white px-6 py-3 text-sm font-semibold text-[#172033] transition-colors hover:bg-[#F8FAFC]"
@@ -257,7 +275,6 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Product Dashboard Preview */}
           <div className="lg:col-span-6">
             <div className="rounded-[14px] border border-[#E5E7EB] bg-white p-4 shadow-elevated">
               <div className="flex items-center justify-between border-b border-[#E5E7EB] pb-3">
@@ -333,7 +350,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 8 Core Features */}
       <section id="features" className="border-t border-[#E5E7EB] bg-white py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
@@ -365,7 +381,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* How It Works */}
       <section id="how-it-works" className="border-t border-[#E5E7EB] bg-[#F8FAFC] py-16 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-start gap-12 lg:grid-cols-12">
@@ -383,7 +398,7 @@ export function LandingPage() {
                 to="/login"
                 className="mt-6 inline-flex items-center gap-2 rounded-[10px] bg-[#172033] px-5 py-2.5 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                Try the Interactive Workspace <Play className="h-3.5 w-3.5" />
+                Sign In to Workspace <Play className="h-3.5 w-3.5" />
               </Link>
             </div>
 
@@ -403,7 +418,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Multi-Agent Architecture & Benefits */}
       <section id="architecture" className="border-t border-[#E5E7EB] bg-white py-16 sm:py-20">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-6">
@@ -414,7 +428,7 @@ export function LandingPage() {
               Modular architecture built for clarity and safety
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-[#64748B]">
-              The CodeFlow AI frontend separates editor visualization, trace replay, and learning analytics into clean service interfaces ready to connect with sandboxed execution and specialized AI tutoring agents.
+              CodeFlow AI pairs Clerk-protected student accounts with modular editor visualization, trace replay, and typed frontend service interfaces ready for backend agent integration.
             </p>
 
             <div className="mt-6 space-y-3">
@@ -450,11 +464,11 @@ export function LandingPage() {
                     <ShieldCheck className="h-4 w-4" />
                   </span>
                   <div>
-                    <p className="text-sm font-bold text-[#172033]">Typed Frontend Service Layer</p>
-                    <p className="text-xs text-[#64748B]">Mock Data Contracts Ready for Phase 2 APIs</p>
+                    <p className="text-sm font-bold text-[#172033]">Clerk Authentication & Session Gate</p>
+                    <p className="text-xs text-[#64748B]">Email/Password · OAuth · Verification</p>
                   </div>
                 </div>
-                <span className="font-mono text-[11px] font-semibold text-[#16A37A]">SERVICES</span>
+                <span className="font-mono text-[11px] font-semibold text-[#16A37A]">AUTH</span>
               </div>
 
               <div className="mx-auto h-5 w-px bg-[#CBD5E1]" />
@@ -482,7 +496,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* FAQ */}
       <section id="faq" className="border-t border-[#E5E7EB] bg-[#F8FAFC] py-16">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
           <div className="text-center">
@@ -511,7 +524,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="border-t border-[#E5E7EB] bg-white py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div>

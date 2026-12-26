@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  Bell,
-  CheckCheck,
-  ChevronDown,
-  Code2,
-  LogOut,
-  Menu,
-  Settings,
-  Sparkles,
-  User,
-} from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { UserButton } from '@clerk/react';
+import { Bell, CheckCheck, Code2, Menu, Settings, ShieldCheck, User } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { cn } from '../../utils/cn';
 
@@ -33,27 +24,18 @@ const ROUTE_TITLES: Record<string, { section: string; page: string }> = {
 
 export function Header() {
   const location = useLocation();
-  const navigate = useNavigate();
   const setMobileNavOpen = useAppStore((s) => s.setMobileNavOpen);
-  const profile = useAppStore((s) => s.profile);
   const notifications = useAppStore((s) => s.notifications);
   const markNotificationRead = useAppStore((s) => s.markNotificationRead);
   const markAllNotificationsRead = useAppStore((s) => s.markAllNotificationsRead);
-  const logout = useAppStore((s) => s.logout);
-  const notify = useAppStore((s) => s.notify);
 
   const [notifOpen, setNotifOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
-  const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
         setNotifOpen(false);
-      }
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
-        setProfileOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -88,8 +70,8 @@ export function Header() {
 
       <div className="flex items-center gap-2.5">
         <span className="hidden items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-medium text-[#64748B] md:inline-flex">
-          <Sparkles className="h-3 w-3 text-[#635BDB]" />
-          Frontend Demo Mode
+          <ShieldCheck className="h-3.5 w-3.5 text-[#16A37A]" />
+          Clerk Auth Active
         </span>
 
         <Link
@@ -104,10 +86,7 @@ export function Header() {
         <div ref={notifRef} className="relative">
           <button
             type="button"
-            onClick={() => {
-              setNotifOpen((prev) => !prev);
-              setProfileOpen(false);
-            }}
+            onClick={() => setNotifOpen((prev) => !prev)}
             aria-label="Open notifications"
             className="relative grid h-9 w-9 place-items-center rounded-[10px] border border-[#E5E7EB] bg-white text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#172033]"
           >
@@ -134,16 +113,15 @@ export function Header() {
               </div>
               <div className="max-h-72 divide-y divide-[#E5E7EB] overflow-y-auto">
                 {notifications.map((item) => (
-                  <button
+                  <Link
                     key={item.id}
-                    type="button"
+                    to={item.link}
                     onClick={() => {
                       markNotificationRead(item.id);
                       setNotifOpen(false);
-                      navigate(item.link);
                     }}
                     className={cn(
-                      'w-full px-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]',
+                      'block w-full px-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]',
                       !item.read && 'bg-[#EEF0FF]/40'
                     )}
                   >
@@ -154,68 +132,29 @@ export function Header() {
                     <p className="mt-0.5 text-[11px] leading-relaxed text-[#64748B]">
                       {item.description}
                     </p>
-                  </button>
+                  </Link>
                 ))}
               </div>
             </div>
           )}
         </div>
 
-        {/* Profile menu */}
-        <div ref={profileRef} className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setProfileOpen((prev) => !prev);
-              setNotifOpen(false);
-            }}
-            aria-label="Open student profile menu"
-            className="flex items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-2 py-1.5 text-left hover:bg-[#F8FAFC]"
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#635BDB] text-xs font-bold text-white">
-              {profile.avatarInitials}
-            </span>
-            <span className="hidden text-xs md:block">
-              <span className="block font-semibold text-[#172033]">{profile.name}</span>
-              <span className="block text-[10px] text-[#64748B]">{profile.experience}</span>
-            </span>
-            <ChevronDown className="h-3.5 w-3.5 text-[#64748B]" />
-          </button>
-
-          {profileOpen && (
-            <div className="absolute right-0 mt-2 w-56 rounded-[14px] border border-[#E5E7EB] bg-white p-1.5 shadow-elevated">
-              <div className="border-b border-[#E5E7EB] px-3 py-2">
-                <p className="text-xs font-bold text-[#172033]">{profile.name}</p>
-                <p className="truncate text-[11px] text-[#64748B]">{profile.email}</p>
-              </div>
-              <Link
-                to="/profile"
-                onClick={() => setProfileOpen(false)}
-                className="mt-1 flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-[#172033] hover:bg-[#F8FAFC]"
-              >
-                <User className="h-3.5 w-3.5 text-[#64748B]" /> Profile
-              </Link>
-              <Link
-                to="/settings"
-                onClick={() => setProfileOpen(false)}
-                className="flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-[#172033] hover:bg-[#F8FAFC]"
-              >
-                <Settings className="h-3.5 w-3.5 text-[#64748B]" /> Settings
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  setProfileOpen(false);
-                  logout();
-                  notify('Signed out of CodeFlow AI.', 'info');
-                  navigate('/');
-                }}
-                className="flex w-full items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Logout
-              </button>
-            </div>
-          )}
+        {/* Clerk UserButton */}
+        <div className="flex items-center pl-1">
+          <UserButton showName>
+            <UserButton.MenuItems>
+              <UserButton.Link
+                label="Learning Profile"
+                labelIcon={<User className="h-4 w-4" />}
+                href="/profile"
+              />
+              <UserButton.Link
+                label="Workspace Settings"
+                labelIcon={<Settings className="h-4 w-4" />}
+                href="/settings"
+              />
+            </UserButton.MenuItems>
+          </UserButton>
         </div>
       </div>
     </header>

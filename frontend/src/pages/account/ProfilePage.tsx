@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Save } from 'lucide-react';
+import { useClerk, useUser } from '@clerk/react';
+import { Check, ExternalLink, Save } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -12,12 +13,13 @@ import { cn } from '../../utils/cn';
 const AVATAR_OPTIONS = ['AV', 'JS', 'CF', 'CS', 'SL'];
 
 export function ProfilePage() {
+  const { user } = useUser();
+  const { openUserProfile } = useClerk();
   const profile = useAppStore((s) => s.profile);
   const updateProfile = useAppStore((s) => s.updateProfile);
   const notify = useAppStore((s) => s.notify);
 
-  const [name, setName] = useState(profile.name);
-  const [email, setEmail] = useState(profile.email);
+  const [name, setName] = useState(user?.fullName || profile.name);
   const [bio, setBio] = useState(profile.bio);
   const [avatarInitials, setAvatarInitials] = useState(profile.avatarInitials);
   const [experience, setExperience] = useState<ExperienceLevel>(profile.experience);
@@ -27,6 +29,10 @@ export function ProfilePage() {
   const [learningGoals, setLearningGoals] = useState<string[]>(profile.learningGoals);
   const [topicsOfInterest, setTopicsOfInterest] = useState<string[]>(profile.topicsOfInterest);
 
+  const displayEmail = user?.primaryEmailAddress?.emailAddress || profile.email;
+  const displayUsername = user?.username;
+  const displayPhone = user?.primaryPhoneNumber?.phoneNumber;
+
   const toggleItem = (list: string[], value: string, setter: (v: string[]) => void) => {
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   };
@@ -35,7 +41,6 @@ export function ProfilePage() {
     e.preventDefault();
     updateProfile({
       name: name.trim() || profile.name,
-      email: email.trim() || profile.email,
       bio,
       avatarInitials,
       experience,
@@ -43,7 +48,7 @@ export function ProfilePage() {
       learningGoals,
       topicsOfInterest,
     });
-    notify('Student profile updated!');
+    notify('Learning profile preferences saved!');
   };
 
   return (
@@ -51,29 +56,47 @@ export function ProfilePage() {
       <PageHeader
         eyebrow="Student Identity"
         title="Profile"
-        description="Manage your learner profile, experience level, preferred language, and personal study goals."
+        description="View your Clerk account identity and customize your CodeFlow AI learning preferences."
+        action={
+          <Button variant="outline" onClick={() => openUserProfile()}>
+            <ExternalLink className="h-4 w-4" /> Manage Clerk Account
+          </Button>
+        }
       />
 
       <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-12">
-        {/* Left Avatar & Summary */}
         <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-6 shadow-card lg:col-span-4">
           <div className="flex flex-col items-center text-center">
-            <div className="grid h-20 w-20 place-items-center rounded-2xl bg-[#635BDB] text-2xl font-bold text-white shadow-sm">
-              {avatarInitials}
-            </div>
+            {user?.imageUrl ? (
+              <img
+                src={user.imageUrl}
+                alt={name || 'Student avatar'}
+                className="h-20 w-20 rounded-2xl border border-[#E5E7EB] object-cover shadow-sm"
+              />
+            ) : (
+              <div className="grid h-20 w-20 place-items-center rounded-2xl bg-[#635BDB] text-2xl font-bold text-white shadow-sm">
+                {avatarInitials}
+              </div>
+            )}
             <h2 className="mt-4 text-lg font-bold text-[#172033]">{name || 'Student'}</h2>
-            <p className="text-xs text-[#64748B]">{email}</p>
+            <p className="text-xs text-[#64748B]">{displayEmail}</p>
+            {displayUsername && (
+              <p className="mt-0.5 font-mono text-[11px] text-[#635BDB]">@{displayUsername}</p>
+            )}
+            {displayPhone && (
+              <p className="mt-0.5 text-[11px] text-[#64748B]">{displayPhone}</p>
+            )}
             <div className="mt-3 flex gap-2">
               <Badge variant="primary">{experience}</Badge>
               <Badge variant="secondary">{preferredLanguage}</Badge>
             </div>
             <p className="mt-4 text-[11px] text-[#64748B]">
-              Joined {formatRelativeDate(profile.joinedAt)}
+              Joined {formatRelativeDate(user?.createdAt?.toISOString() || profile.joinedAt)}
             </p>
           </div>
 
           <div className="mt-6 border-t border-[#E5E7EB] pt-4">
-            <p className="text-xs font-semibold text-[#172033]">Choose Avatar Badge</p>
+            <p className="text-xs font-semibold text-[#172033]">Fallback Initials Badge</p>
             <div className="mt-2.5 flex justify-center gap-2">
               {AVATAR_OPTIONS.map((code) => (
                 <button
@@ -94,12 +117,11 @@ export function ProfilePage() {
           </div>
         </section>
 
-        {/* Right Details Form */}
         <section className="space-y-5 rounded-[12px] border border-[#E5E7EB] bg-white p-6 shadow-card lg:col-span-8">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="prof-name" className="block text-xs font-semibold text-[#172033]">
-                Full name
+                Display name
               </label>
               <input
                 id="prof-name"
@@ -112,14 +134,14 @@ export function ProfilePage() {
 
             <div>
               <label htmlFor="prof-email" className="block text-xs font-semibold text-[#172033]">
-                Email address
+                Verified Clerk email
               </label>
               <input
                 id="prof-email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-[10px] border border-[#E5E7EB] px-3 text-sm outline-none focus:border-[#635BDB]"
+                disabled
+                value={displayEmail}
+                className="mt-1.5 h-10 w-full rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] px-3 text-sm text-[#64748B]"
               />
             </div>
 

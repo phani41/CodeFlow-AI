@@ -5,5 +5,7 @@ ai-service/.venv/
 ai-service/chroma_data/
 __pycache__/
 .env
+.env.local
+.env.*.local
 *.log
 firebase-service-account.json

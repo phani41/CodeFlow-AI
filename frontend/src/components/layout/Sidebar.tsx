@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
+import { useClerk } from '@clerk/react';
 import {
   Activity,
   BarChart3,
@@ -65,6 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
 
 export function Sidebar() {
   const navigate = useNavigate();
+  const { signOut } = useClerk();
   const collapsed = useAppStore((s) => s.sidebarCollapsed);
   const mobileOpen = useAppStore((s) => s.mobileNavOpen);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
@@ -72,10 +74,11 @@ export function Sidebar() {
   const logout = useAppStore((s) => s.logout);
   const notify = useAppStore((s) => s.notify);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    setMobileOpen(false);
     logout();
+    await signOut(() => navigate('/', { replace: true }));
     notify('Signed out of CodeFlow AI.', 'info');
-    navigate('/');
   };
 
   const navContent = (isMobile: boolean) => (
@@ -203,7 +206,6 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop sidebar */}
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-30 hidden border-r border-[#E5E7EB] bg-white transition-all duration-200 lg:block',
@@ -213,7 +215,6 @@ export function Sidebar() {
         {navContent(false)}
       </aside>
 
-      {/* Mobile drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div

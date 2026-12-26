@@ -18,15 +18,45 @@ The JavaScript runner is intentionally a documented teaching subset. Babel parse
 
 ## Requirements
 
-- Node.js 22 or newer and npm
+- Node.js 22 or newer (minimum 20.9.0 for `@clerk/react`) and npm
 - Python 3.11 or newer
-- Docker Engine for code execution
-- Firebase project for email/password authentication and Firestore
+- Docker Engine for backend code execution
+- Clerk application (`VITE_CLERK_PUBLISHABLE_KEY`) for frontend authentication
+- Firebase project for backend Firestore/Admin verification (backend phase)
 - Optional OpenAI-compatible API key for model-generated explanations
+
+## Clerk Authentication Setup (Frontend)
+
+CodeFlow AI uses **`@clerk/react`** (`ClerkProvider`, `<SignIn />`, `<SignUp />`, `<UserButton />`, `<Show />`, `useAuth()`, `useUser()`, `useClerk()`) to protect `/dashboard` and all workspace/learning routes (`/playground`, `/visualizer/:id`, `/predict`, `/simulator`, `/ai-tutor`, `/misconceptions`, `/bug-replay`, `/test-generator`, `/learning-path`, `/resources`, `/history`, `/analytics`, `/profile`, `/settings`, and `/onboarding`).
+
+1. **Link the existing Clerk application (optional CLI link):**
+   Authenticate the Clerk CLI in your host terminal and run `doctor`:
+   ```sh
+   npx -y clerk@latest auth login
+   npx -y clerk@latest link --app app_3NJPFtCoFDNqVLEVgFZe9yusFXL
+   npx -y clerk@latest doctor
+   ```
+   Do **not** create a second Clerk application unless intentionally migrating.
+
+2. **Environment configuration:**
+   Copy `.env.example` to `.env` in the repository root (`frontend/vite.config.ts` sets `envDir: '..'`):
+   ```sh
+   VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
+   ```
+   - Never commit `.env` or expose `CLERK_SECRET_KEY` in frontend code or `VITE_*` variables.
+
+3. **Email/Password & Verification settings:**
+   - Enable **Email** (`email_code` verification at sign-up) and **Password** in **Clerk Dashboard → User & Authentication → Email, Phone, Username / Password**.
+   - Note: The active Clerk development instance (`app_3NJPFtCoFDNqVLEVgFZe9yusFXL`) currently requires a **15-character minimum password**, **username**, **phone number**, and **email verification**. Clerk's `<SignUp />` component renders and enforces these fields automatically on `/signup`.
+   - Password recovery is handled through Clerk's `<SignIn />` flow on `/login` and `/forgot-password`.
+
+4. **Optional Google OAuth setup:**
+   - Enable **Google** under **Clerk Dashboard → SSO Connections**.
+   - Clerk's development instance works out of the box with shared OAuth credentials; before moving to production, supply your own Google Cloud OAuth Client ID & Secret and configure the redirect URI shown in the Clerk Dashboard.
 
 ## Configure
 
-Copy `.env.example` to `.env` in the repository root. Create a Firebase web app and fill the `VITE_FIREBASE_*` values. Configure the Admin SDK with `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account file or set `GOOGLE_CLOUD_PROJECT` when using Application Default Credentials. Keep service account files out of source control. The example credential path assumes the API runs from its workspace directory.
+Copy `.env.example` to `.env` in the repository root and set `VITE_CLERK_PUBLISHABLE_KEY` for frontend authentication. For backend/Firestore integration in later phases, fill the `VITE_FIREBASE_*` values and configure the Admin SDK with `GOOGLE_APPLICATION_CREDENTIALS` pointing to a service account file or set `GOOGLE_CLOUD_PROJECT` when using Application Default Credentials. Keep service account files out of source control. The example credential path assumes the API runs from its workspace directory.
 
 Set `EXECUTION_IMAGE` to the locally built image name and build it with `docker build -t codeflow-runner:local backend/execution`. The API refuses execution if Docker is unavailable. The API itself never evaluates submitted code. Seed shared resource records into Firestore with `npm --workspace backend run seed` after configuring Admin credentials.
 
@@ -34,6 +64,12 @@ Set `EXECUTION_IMAGE` to the locally built image name and build it with `docker 
 
 ```sh
 npm install
+npm --workspace frontend run dev
+```
+
+For full-stack services (backend + AI service):
+
+```sh
 python -m venv ai-service/.venv
 # activate the virtual environment, then:
 pip install -r ai-service/requirements.txt
