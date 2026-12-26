@@ -35,6 +35,32 @@
   }
 }
 
+.auth-dot-grid {
+  background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@keyframes authEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-auth-enter {
+  animation: authEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-auth-enter {
+    animation: none;
+  }
+}
+
 .trace-active-line {
   background-color: rgba(99, 91, 219, 0.24) !important;
   border-left: 3px solid #8B7CF6;
@@ -59,7 +85,6 @@
   border-left: 3px solid #EF4444;
 }
 
-/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;

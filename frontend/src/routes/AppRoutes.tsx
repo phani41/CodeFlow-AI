@@ -6,6 +6,7 @@ import { LandingPage } from '../pages/public/LandingPage';
 import { LoginPage } from '../pages/public/LoginPage';
 import { SignupPage } from '../pages/public/SignupPage';
 import { ForgotPasswordPage } from '../pages/public/ForgotPasswordPage';
+import { SSOCallbackPage } from '../pages/public/SSOCallbackPage';
 import { OnboardingPage } from '../pages/public/OnboardingPage';
 import { DashboardPage } from '../pages/workspace/DashboardPage';
 import { PlaygroundPage } from '../pages/workspace/PlaygroundPage';
@@ -56,6 +57,7 @@ export function AppRoutes() {
       <Route path="/login/*" element={<LoginPage />} />
       <Route path="/signup/*" element={<SignupPage />} />
       <Route path="/forgot-password/*" element={<ForgotPasswordPage />} />
+      <Route path="/sso-callback" element={<SSOCallbackPage />} />
 
       {/* Authenticated onboarding & application shell */}
       <Route

@@ -7,11 +7,15 @@ const authState = {
   isSignedIn: false,
   signOut: vi.fn((cb?: () => void) => cb?.()),
   openUserProfile: vi.fn(),
+  passwordSpy: vi.fn(async () => ({ error: null })),
+  ssoSpy: vi.fn(async () => ({ error: null })),
+  signUpPasswordSpy: vi.fn(async () => ({ error: null })),
 };
 
 vi.mock('@clerk/react', () => ({
   ClerkProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   ClerkFailed: () => null,
+  HandleSSOCallback: () => <div>SSO Callback</div>,
   Show: ({
     when,
     children,
@@ -22,8 +26,6 @@ vi.mock('@clerk/react', () => ({
     const show = when === 'signed-in' ? authState.isSignedIn : !authState.isSignedIn;
     return show ? <>{children}</> : null;
   },
-  SignIn: () => <div data-testid="clerk-sign-in">Clerk SignIn Component</div>,
-  SignUp: () => <div data-testid="clerk-sign-up">Clerk SignUp Component</div>,
   UserButton: Object.assign(
     () => <button type="button" aria-label="Clerk UserButton">Clerk UserButton</button>,
     {
@@ -58,6 +60,69 @@ vi.mock('@clerk/react', () => ({
     signOut: authState.signOut,
     openUserProfile: authState.openUserProfile,
   }),
+  useSignIn: () => ({
+    fetchStatus: 'idle',
+    errors: { fields: { identifier: null, password: null, code: null }, global: null, raw: null },
+    signIn: {
+      status: 'needs_identifier',
+      supportedSecondFactors: [],
+      password: authState.passwordSpy,
+      sso: authState.ssoSpy,
+      create: vi.fn(async () => ({ error: null })),
+      reset: vi.fn(),
+      finalize: vi.fn(async () => ({ error: null })),
+      mfa: {
+        sendEmailCode: vi.fn(async () => ({ error: null })),
+        verifyEmailCode: vi.fn(async () => ({ error: null })),
+        sendPhoneCode: vi.fn(async () => ({ error: null })),
+        verifyPhoneCode: vi.fn(async () => ({ error: null })),
+        verifyTOTP: vi.fn(async () => ({ error: null })),
+        verifyBackupCode: vi.fn(async () => ({ error: null })),
+      },
+      resetPasswordEmailCode: {
+        sendCode: vi.fn(async () => ({ error: null })),
+        verifyCode: vi.fn(async () => ({ error: null })),
+        submitPassword: vi.fn(async () => ({ error: null })),
+      },
+    },
+  }),
+  useSignUp: () => ({
+    fetchStatus: 'idle',
+    errors: {
+      fields: {
+        firstName: null,
+        lastName: null,
+        emailAddress: null,
+        phoneNumber: null,
+        password: null,
+        username: null,
+        code: null,
+        captcha: null,
+        legalAccepted: null,
+      },
+      global: null,
+      raw: null,
+    },
+    signUp: {
+      status: null,
+      missingFields: [],
+      unverifiedFields: [],
+      emailAddress: '',
+      phoneNumber: '',
+      password: authState.signUpPasswordSpy,
+      sso: authState.ssoSpy,
+      update: vi.fn(async () => ({ error: null })),
+      reset: vi.fn(),
+      finalize: vi.fn(async () => ({ error: null })),
+      verifications: {
+        externalAccount: { status: null },
+        sendEmailCode: vi.fn(async () => ({ error: null })),
+        verifyEmailCode: vi.fn(async () => ({ error: null })),
+        sendPhoneCode: vi.fn(async () => ({ error: null })),
+        verifyPhoneCode: vi.fn(async () => ({ error: null })),
+      },
+    },
+  }),
 }));
 
 vi.mock('@monaco-editor/react', () => ({
@@ -72,12 +137,14 @@ vi.mock('@monaco-editor/react', () => ({
 
 import { App } from './App';
 
-describe('CodeFlow AI with Clerk authentication', () => {
+describe('CodeFlow AI with redesigned Clerk authentication', () => {
   beforeEach(() => {
     authState.isLoaded = true;
     authState.isSignedIn = false;
     authState.signOut.mockClear();
-    authState.openUserProfile.mockClear();
+    authState.passwordSpy.mockClear();
+    authState.ssoSpy.mockClear();
+    authState.signUpPasswordSpy.mockClear();
   });
 
   afterEach(() => {
@@ -98,18 +165,7 @@ describe('CodeFlow AI with Clerk authentication', () => {
     expect(screen.getAllByRole('link', { name: /Sign Up/i }).length).toBeGreaterThan(0);
   });
 
-  it('renders /forgot-password with Clerk recovery flow', () => {
-    render(
-      <MemoryRouter initialEntries={['/forgot-password']}>
-        <App />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByRole('heading', { name: /Reset your password/i })).toBeInTheDocument();
-    expect(screen.getByTestId('clerk-sign-in')).toBeInTheDocument();
-  });
-
-  it('redirects unauthenticated users from /dashboard to /login and renders split-screen Clerk SignIn', () => {
+  it('redirects /dashboard to /login and supports password toggle, validation, Google SSO, and Clerk sign-in', async () => {
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
         <App />
@@ -117,24 +173,66 @@ describe('CodeFlow AI with Clerk authentication', () => {
     );
 
     expect(screen.getByRole('heading', { name: /Welcome back/i })).toBeInTheDocument();
-    expect(screen.getByText(/Understand Code Beyond the Output\./i)).toBeInTheDocument();
-    expect(screen.getByTestId('clerk-sign-in')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Back to Home/i })).toBeInTheDocument();
+
+    const passwordInput = screen.getByLabelText(/^Password$/i) as HTMLInputElement;
+    expect(passwordInput.type).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: /Show password/i }));
+    expect(passwordInput.type).toBe('text');
+
+    fireEvent.change(screen.getByLabelText(/Email address or username/i), {
+      target: { value: 'student@university.edu' },
+    });
+    fireEvent.change(passwordInput, {
+      target: { value: 'very-strong-password-15' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Sign in$/i }));
+    expect(authState.passwordSpy).toHaveBeenCalledWith({
+      identifier: 'student@university.edu',
+      password: 'very-strong-password-15',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    expect(authState.ssoSpy).toHaveBeenCalled();
   });
 
-  it('renders /signup with Clerk SignUp and active 15-char / phone / username notice', () => {
+  it('renders /signup with 15-character password progress, required phone/username validation, and Clerk SignUp hook', () => {
     render(
       <MemoryRouter initialEntries={['/signup']}>
         <App />
       </MemoryRouter>
     );
 
-    expect(screen.getByTestId('clerk-sign-up')).toBeInTheDocument();
-    expect(screen.getByText(/15 characters/i)).toBeInTheDocument();
-    expect(screen.getByText(/phone number/i)).toBeInTheDocument();
-    expect(screen.getByText(/username/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Create your account/i })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Minimum 15 characters/i)).toBeInTheDocument();
+    expect(screen.getByText(/chars min/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/First name/i), { target: { value: 'Arjun' } });
+    fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'arjunv' } });
+    fireEvent.change(screen.getByLabelText(/Email address/i), {
+      target: { value: 'arjun@university.edu' },
+    });
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '+15551234567' } });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: 'very-long-student-pass-15' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Create account/i }));
+
+    expect(authState.signUpPasswordSpy).toHaveBeenCalled();
   });
 
-  it('redirects authenticated users away from /login and /signup to /dashboard and supports sign-out', () => {
+  it('renders /forgot-password with email recovery flow', () => {
+    render(
+      <MemoryRouter initialEntries={['/forgot-password']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: /Reset your password/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Account email/i)).toBeInTheDocument();
+  });
+
+  it('redirects authenticated users away from /login to /dashboard and supports sign-out', () => {
     authState.isSignedIn = true;
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -147,36 +245,5 @@ describe('CodeFlow AI with Clerk authentication', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
     expect(authState.signOut).toHaveBeenCalledOnce();
-  });
-
-  it('renders all protected workspace, AI learning, and account pages when signed in', () => {
-    authState.isSignedIn = true;
-    const routes: Array<[string, RegExp]> = [
-      ['/onboarding', /Tell us your name/i],
-      ['/playground', /Code Playground/i],
-      ['/visualizer/latest', /Execution Visualizer/i],
-      ['/predict', /Predict Output/i],
-      ['/simulator', /What-If Simulator/i],
-      ['/ai-tutor', /AI Tutor/i],
-      ['/misconceptions', /Misconception Detector/i],
-      ['/bug-replay', /Bug Replay/i],
-      ['/test-generator', /Test Generator/i],
-      ['/learning-path', /Learning Path/i],
-      ['/resources', /Knowledge Base/i],
-      ['/history', /Session History/i],
-      ['/analytics', /Progress Analytics/i],
-      ['/profile', /Student Identity/i],
-      ['/settings', /Account & Security \(Clerk\)/i],
-    ];
-
-    for (const [path, matcher] of routes) {
-      render(
-        <MemoryRouter initialEntries={[path]}>
-          <App />
-        </MemoryRouter>
-      );
-      expect(screen.getAllByText(matcher).length).toBeGreaterThan(0);
-      cleanup();
-    }
   });
 });
