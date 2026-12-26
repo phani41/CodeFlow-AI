@@ -10,5 +10,5 @@ export default defineConfig({
     if (id.includes('@firebase/') || id.includes('/node_modules/firebase/')) return 'firebase';
     if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('react-router')) return 'react-vendor';
   } } } },
-  test: { environment: 'jsdom', setupFiles: './src/testSetup.ts' }
+  test: { environment: 'jsdom', setupFiles: './src/testSetup.ts', pool: 'threads' }
 });

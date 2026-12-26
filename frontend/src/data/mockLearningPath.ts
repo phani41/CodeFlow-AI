@@ -1,0 +1,115 @@
+import type { LearningTopic } from '../types/domain';
+
+export const INITIAL_LEARNING_TOPICS: LearningTopic[] = [
+  {
+    id: 'variables',
+    title: 'Variables and Data Types',
+    description: 'Understand const vs let bindings, primitives, undefined, and value copies.',
+    difficulty: 'Beginner',
+    progress: 100,
+    status: 'Completed',
+    exercises: [
+      { id: 'ex-v1', title: 'Predict const vs let reassignment', estimatedMinutes: 5, completed: true, sampleId: 'sample-variables' },
+      { id: 'ex-v2', title: 'Trace primitive vs reference bindings', estimatedMinutes: 7, completed: true, sampleId: 'sample-variables' },
+    ],
+  },
+  {
+    id: 'operators',
+    title: 'Operators',
+    description: 'Master arithmetic, modulo %, strict equality ===, and short-circuit logical operators.',
+    difficulty: 'Beginner',
+    progress: 100,
+    status: 'Completed',
+    exercises: [
+      { id: 'ex-o1', title: 'Check = vs === inside conditionals', estimatedMinutes: 5, completed: true },
+      { id: 'ex-o2', title: 'Predict modulo remainders with negative values', estimatedMinutes: 6, completed: true },
+    ],
+  },
+  {
+    id: 'conditions',
+    title: 'Conditional Statements',
+    description: 'Evaluate truthy/falsy rules, if-else chains, and early-return guard clauses.',
+    difficulty: 'Beginner',
+    progress: 100,
+    status: 'Completed',
+    exercises: [
+      { id: 'ex-c1', title: 'Order multi-branch score thresholds', estimatedMinutes: 8, completed: true, sampleId: 'sample-conditions' },
+      { id: 'ex-c2', title: 'Spot truthiness edge cases ([], "", 0)', estimatedMinutes: 6, completed: true, sampleId: 'sample-conditions' },
+    ],
+  },
+  {
+    id: 'loops',
+    title: 'Loops',
+    description: 'Track loop initialization, termination conditions (< vs <=), and iteration state.',
+    difficulty: 'Beginner',
+    progress: 60,
+    status: 'In Progress',
+    recommendedNext: true,
+    exercises: [
+      { id: 'ex-l1', title: 'Boundary check: 0, 1, and n elements', estimatedMinutes: 7, completed: true, sampleId: 'sample-loops' },
+      { id: 'ex-l2', title: 'Eliminate <= off-by-one array reads', estimatedMinutes: 8, completed: false, sampleId: 'sample-loops' },
+      { id: 'ex-l3', title: 'Compare i++ vs i += 2 iteration paths', estimatedMinutes: 6, completed: false, sampleId: 'sample-loops' },
+    ],
+  },
+  {
+    id: 'functions',
+    title: 'Functions',
+    description: 'Follow parameter passing, return values, local scope, and call stack frames.',
+    difficulty: 'Intermediate',
+    progress: 50,
+    status: 'In Progress',
+    exercises: [
+      { id: 'ex-f1', title: 'Return values vs console output', estimatedMinutes: 6, completed: true, sampleId: 'sample-functions' },
+      { id: 'ex-f2', title: 'Trace nested function call frames', estimatedMinutes: 9, completed: false, sampleId: 'sample-functions' },
+    ],
+  },
+  {
+    id: 'arrays',
+    title: 'Arrays',
+    description: 'Traverse zero-indexed lists safely, avoid out-of-bounds reads, and build accumulators.',
+    difficulty: 'Intermediate',
+    progress: 50,
+    status: 'In Progress',
+    exercises: [
+      { id: 'ex-a1', title: 'Trace valid array index ranges', estimatedMinutes: 6, completed: true, sampleId: 'sample-arrays' },
+      { id: 'ex-a2', title: 'Shallow copies with spread [...arr]', estimatedMinutes: 8, completed: false, sampleId: 'sample-arrays' },
+    ],
+  },
+  {
+    id: 'objects',
+    title: 'Objects',
+    description: 'Access structured keys with dot and bracket notation and handle missing properties.',
+    difficulty: 'Intermediate',
+    progress: 0,
+    status: 'Up Next',
+    exercises: [
+      { id: 'ex-ob1', title: 'Inspect object property mutation via const', estimatedMinutes: 7, completed: false },
+      { id: 'ex-ob2', title: 'Dynamic key lookup vs dot syntax', estimatedMinutes: 8, completed: false },
+    ],
+  },
+  {
+    id: 'recursion',
+    title: 'Recursion',
+    description: 'Verify reachable base cases and trace call stack descent and unwinding.',
+    difficulty: 'Advanced',
+    progress: 33,
+    status: 'In Progress',
+    exercises: [
+      { id: 'ex-r1', title: 'Identify base case & recursive step in sumDown', estimatedMinutes: 9, completed: true, sampleId: 'sample-functions' },
+      { id: 'ex-r2', title: 'Predict stack order during unwinding', estimatedMinutes: 10, completed: false, sampleId: 'sample-functions' },
+      { id: 'ex-r3', title: 'Debug infinite recursion missing base case', estimatedMinutes: 8, completed: false },
+    ],
+  },
+  {
+    id: 'debugging',
+    title: 'Debugging',
+    description: 'Isolate minimal failing cases, compare expected vs actual traces, and validate fixes.',
+    difficulty: 'Advanced',
+    progress: 50,
+    status: 'In Progress',
+    exercises: [
+      { id: 'ex-d1', title: 'Replay and fix inverted modulo check', estimatedMinutes: 7, completed: true },
+      { id: 'ex-d2', title: 'Generate boundary & invalid test inputs', estimatedMinutes: 9, completed: false },
+    ],
+  },
+];

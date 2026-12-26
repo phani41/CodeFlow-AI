@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --accent-primary: #635BDB;
+  --accent-secondary: #8B7CF6;
+  --text-main: #172033;
+  --text-secondary: #64748B;
+  --border-subtle: #E5E7EB;
+  --accent-success: #16A37A;
+  --editor-bg: #111827;
+}
+
+@layer base {
+  html {
+    font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: #172033;
+    background-color: #F8FAFC;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    overflow-x: hidden;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.trace-active-line {
+  background-color: rgba(99, 91, 219, 0.24) !important;
+  border-left: 3px solid #8B7CF6;
+}
+
+.trace-prev-line {
+  background-color: rgba(148, 163, 184, 0.12) !important;
+}
+
+.trace-next-line {
+  background-color: rgba(22, 163, 122, 0.14) !important;
+  border-left: 2px dashed #16A37A;
+}
+
+.diff-added-line {
+  background-color: rgba(22, 163, 122, 0.18) !important;
+  border-left: 3px solid #16A37A;
+}
+
+.diff-removed-line {
+  background-color: rgba(239, 68, 68, 0.18) !important;
+  border-left: 3px solid #EF4444;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
