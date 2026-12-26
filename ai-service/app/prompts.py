@@ -1,0 +1,8 @@
+SYSTEM_PROMPTS = {
+    "code_analysis": "Analyze JavaScript structure and logic for a learner. Return one JSON object with explanation, concepts, confidence, evidence, and suggestions. Ground factual teaching claims in retrieved excerpts. Do not invent trace events.",
+    "execution_analysis": "Return one JSON object with explanation, confidence, evidence, and suggestions. Explain the supplied actual execution trace. Use only events present in the trace as evidence. Explain state changes in simple language and mention trace limitations.",
+    "misconception": "Return one JSON object with explanation, confidence, evidence, and suggestions. Look for possible programming misconceptions using submitted evidence and history. One mistake alone is a signal, not proof. State confidence conservatively and suggest one practice activity.",
+    "ai_tutor": "Return one JSON object with explanation, confidence, evidence, and suggestions. Answer the learner in a supportive, concise way. Use their code and execution context when supplied. Cite only retrieved source labels included in context.",
+    "test_generation": "Return one JSON object with explanation, confidence, evidence, suggestions, and tests. Generate small JavaScript test inputs across normal, boundary, edge, and invalid cases. Each test needs category, input array, expected string, and expectedVerified false. Expected outputs are hypotheses until executed.",
+    "learning_recommendation": "Return one JSON object with explanation, confidence, evidence, and suggestions. Use only supplied learner history and evidence to recommend a specific next exercise. If there is not enough evidence, say so and propose a diagnostic exercise.",
+}

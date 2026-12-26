@@ -1,0 +1,17 @@
+{
+  "name": "codeflow-ai",
+  "private": true,
+  "version": "1.0.0",
+  "engines": { "node": ">=22" },
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "dev": "concurrently -n web,api -c cyan,green \"npm:dev:web\" \"npm:dev:api\"",
+    "dev:web": "npm --workspace frontend run dev",
+    "dev:api": "npm --workspace backend run dev",
+    "build": "npm --workspace backend run build && npm --workspace frontend run build",
+    "test": "npm --workspace backend test && npm --workspace frontend test",
+    "typecheck": "npm --workspace backend run typecheck && npm --workspace frontend run typecheck",
+    "dev:ai": "python -m uvicorn app.main:app --reload --app-dir ai-service --host 127.0.0.1 --port 8000"
+  },
+  "devDependencies": { "concurrently": "^9.1.2", "monaco-editor": "^0.53.0" }
+}

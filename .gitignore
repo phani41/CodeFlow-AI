@@ -1,0 +1,9 @@
+node_modules/
+frontend/dist/
+backend/dist/
+ai-service/.venv/
+ai-service/chroma_data/
+__pycache__/
+.env
+*.log
+firebase-service-account.json
