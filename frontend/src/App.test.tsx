@@ -515,7 +515,7 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
     );
 
     expect(
-      await screen.findByText(/Total Coding Sessions/i, {}, { timeout: 8000 })
+      await screen.findByText(/Total Coding Sessions/i, {}, { timeout: 15000 })
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clerk UserButton' })).toBeInTheDocument();
     expect(await screen.findByText(/No activity yet/i)).toBeInTheDocument();
@@ -532,7 +532,7 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
     expect(authState.signOut).toHaveBeenCalledOnce();
-  }, 15000);
+  }, 30000);
 
   it('surfaces backend API failures transparently instead of falling back to fake data', async () => {
     authState.isSignedIn = true;

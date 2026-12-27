@@ -318,6 +318,11 @@ export async function invokeAiAndPersist(
   const supabase = getSupabaseClient();
   const endpoint = `${env.AI_SERVICE_URL}/invoke`;
 
+  const aiTimeoutMs =
+    typeof env.AI_REQUEST_TIMEOUT_MS === 'number' && Number.isFinite(env.AI_REQUEST_TIMEOUT_MS) && env.AI_REQUEST_TIMEOUT_MS > 0
+      ? env.AI_REQUEST_TIMEOUT_MS
+      : 150_000;
+
   let aiResponse: Response;
   try {
     aiResponse = await fetch(endpoint, {
@@ -332,7 +337,7 @@ export async function invokeAiAndPersist(
         payload,
         conversation: historyForAi,
       }),
-      signal: AbortSignal.timeout(env.AI_REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(aiTimeoutMs),
     });
   } catch (err) {
     const isTimeout =
@@ -349,7 +354,7 @@ export async function invokeAiAndPersist(
       error_message: msg.slice(0, 300),
     });
     if (isTimeout) {
-      throw new AppError(504, 'ai_timeout', `AI request timed out after ${Math.round(env.AI_REQUEST_TIMEOUT_MS / 1000)}s.`);
+      throw new AppError(504, 'ai_timeout', `AI request timed out after ${Math.round(aiTimeoutMs / 1000)}s.`);
     }
     throw new AppError(502, 'ai_service', 'AI service request failed. Check that the AI service is running.');
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { NextFunction, Request, Response } from 'express';
+import type { ProfileDto } from '../services/profile.service.js';
 
 const { recordedInteractions } = vi.hoisted(() => ({
   recordedInteractions: [] as Array<Record<string, unknown>>,
@@ -21,21 +21,47 @@ vi.mock('../config/supabase.js', () => ({
 }));
 
 import { createApp } from '../app.js';
-import { setAuthContext } from '../middleware/clerkAuth.js';
+import { createRequireClerkAuth } from '../middleware/clerkAuth.js';
 import { injectApp } from '../testUtils/injectApp.js';
 
 const liveAiTest = process.env.RUN_LIVE_AI === '1' ? it : it.skip;
 
 describe('live Express -> FastAPI -> LangGraph -> Ollama integration', () => {
   liveAiTest(
-    'forwards authenticated AI requests to FastAPI/Ollama and distinguishes service vs model health',
+    'enforces auth, forwards AI requests to FastAPI/Ollama, and distinguishes service vs model health',
     async () => {
-      const authStub = (req: Request, _res: Response, next: NextFunction) => {
-        setAuthContext(req, { clerkUserId: 'user_live_verify', profileId: '00000000-0000-4000-8000-000000000001' });
-        next();
+      const profileStub: ProfileDto = {
+        id: '00000000-0000-4000-8000-000000000001',
+        clerkUserId: 'user_live_verify',
+        name: 'Verify Learner',
+        email: 'verify@example.com',
+        avatarInitials: 'VL',
+        avatarUrl: null,
+        bio: '',
+        experience: 'Intermediate',
+        preferredLanguage: 'Python',
+        learningGoals: [],
+        topicsOfInterest: ['Recursion'],
+        onboardingComplete: true,
+        joinedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
-      const app = createApp({ authMiddleware: authStub });
 
+      const authMiddleware = createRequireClerkAuth(
+        async (req) => {
+          const auth = req.header('authorization');
+          if (auth === 'Bearer valid_live_token') {
+            return { authenticated: true, userId: 'user_live_verify', sessionId: 'sess_live' };
+          }
+          return { authenticated: false, reason: 'invalid_token' };
+        },
+        async () => profileStub
+      );
+
+      const app = createApp({ authMiddleware });
+
+      // 1. Health distinguishes service vs model availability
       const healthRes = await injectApp(app, '/health?checkAi=true');
       expect(healthRes.status).toBe(200);
       const healthBody = (await healthRes.json()) as {
@@ -51,10 +77,26 @@ describe('live Express -> FastAPI -> LangGraph -> Ollama integration', () => {
       expect(healthBody.aiProvider).toBe('ollama');
       expect(healthBody.aiModel).toBe('llama3.2:3b');
 
+      // 2. Rejects unauthenticated and invalid-token AI calls before hitting FastAPI
+      const noAuth = await injectApp(app, '/api/ai/code-analysis', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: 'print(1)', language: 'Python' }),
+      });
+      expect(noAuth.status).toBe(401);
+
+      const badAuth = await injectApp(app, '/api/ai/code-analysis', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer bogus_token' },
+        body: JSON.stringify({ code: 'print(1)', language: 'Python' }),
+      });
+      expect(badAuth.status).toBe(401);
+
+      // 3. Forwards authenticated call through Express -> FastAPI -> LangGraph -> Ollama
       const startedAt = Date.now();
       const aiRes = await injectApp(app, '/api/ai/code-analysis', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', authorization: 'Bearer valid_live_token' },
         body: JSON.stringify({
           code: 'def fib(n):\n    return n if n < 2 else fib(n - 1) + fib(n - 2)',
           language: 'Python',
