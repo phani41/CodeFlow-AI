@@ -1,0 +1,56 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config({ path: new URL('../../../.env', import.meta.url) });
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  FRONTEND_ORIGIN: z.string().default('http://localhost:5173'),
+  AI_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
+  AI_SERVICE_SECRET: z.string().default(''),
+  EXECUTION_IMAGE: z.string().default('codeflow-runner:local'),
+  EXECUTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(10_000).default(3000),
+  SUPABASE_URL: z.string().url().optional().or(z.literal('')),
+  SUPABASE_ANON_KEY: z.string().optional().default(''),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
+  DATABASE_URL: z.string().optional().default(''),
+  CLERK_SECRET_KEY: z.string().optional().default(''),
+  CLERK_WEBHOOK_SIGNING_SECRET: z.string().optional().default(''),
+  VITE_CLERK_PUBLISHABLE_KEY: z.string().optional().default(''),
+});
+
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+  const fields = parsed.error.issues.map((issue) => issue.path.join('.')).join(', ');
+  throw new Error(`Invalid backend environment configuration for fields: ${fields}`);
+}
+
+export const env = parsed.data;
+
+export function supabaseConfigured(): boolean {
+  return Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY);
+}
+
+export function clerkServerConfigured(): boolean {
+  return Boolean(env.CLERK_SECRET_KEY);
+}
+
+export function validateStartupConfig(): {
+  supabaseReady: boolean;
+  clerkReady: boolean;
+  warnings: string[];
+} {
+  const warnings: string[] = [];
+  if (!supabaseConfigured()) {
+    warnings.push('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for database operations.');
+  }
+  if (!clerkServerConfigured()) {
+    warnings.push('CLERK_SECRET_KEY is required to verify Clerk session JWTs on protected API routes.');
+  }
+  return {
+    supabaseReady: supabaseConfigured(),
+    clerkReady: clerkServerConfigured(),
+    warnings,
+  };
+}

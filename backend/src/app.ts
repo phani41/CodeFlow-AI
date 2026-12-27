@@ -1,0 +1,118 @@
+import cors from 'cors';
+import express, { type RequestHandler } from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import { clerkServerConfigured, env, supabaseConfigured } from './config/env.js';
+import { verifySupabaseConnection } from './config/supabase.js';
+import { requireClerkAuth } from './middleware/clerkAuth.js';
+import { errorHandler } from './middleware/errorHandler.js';
+import { createAssessmentRouter } from './routes/assessment.routes.js';
+import { createCodingRouter } from './routes/coding.routes.js';
+import { createLearningCatalogRouter, createLearningRouter } from './routes/learning.routes.js';
+import { createNotificationRouter } from './routes/notification.routes.js';
+import { createProfileRouter } from './routes/profile.routes.js';
+import { createTutorRouter } from './routes/tutor.routes.js';
+import { createWebhooksRouter, type WebhookVerifierFn } from './routes/webhooks.routes.js';
+
+export interface CreateAppOptions {
+  authMiddleware?: RequestHandler;
+  webhookVerifier?: WebhookVerifierFn;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
+  const app = express();
+  const authMiddleware = options.authMiddleware ?? requireClerkAuth;
+
+  app.disable('x-powered-by');
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.FRONTEND_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),
+      credentials: true,
+    })
+  );
+
+  // Register Clerk webhook listener with raw JSON buffering BEFORE global express.json() and auth gate
+  app.use('/api/webhooks', createWebhooksRouter(options.webhookVerifier));
+
+  app.use(express.json({ limit: '200kb' }));
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 60_000,
+      limit: 180,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+    })
+  );
+
+  app.get('/health', async (req, res) => {
+    const checkDb = req.query.checkDb === 'true';
+    const dbCheck = checkDb ? await verifySupabaseConnection() : undefined;
+    return res.json({
+      status: 'ok',
+      auth: 'clerk',
+      clerkConfigured: clerkServerConfigured(),
+      database: 'supabase',
+      supabaseConfigured: supabaseConfigured(),
+      ...(dbCheck ? { dbConnected: dbCheck.ok, ...(dbCheck.error ? { dbError: dbCheck.error } : {}) } : {}),
+      execution: 'docker-container-required',
+    });
+  });
+
+  app.get('/api-docs', (_req, res) =>
+    res.json({
+      openapi: '3.0.3',
+      info: { title: 'CodeFlow AI API', version: '2.0.0' },
+      servers: [{ url: '/' }],
+      paths: {
+        '/api/webhooks/clerk': { post: { summary: 'Verified Clerk Svix webhook endpoint' } },
+        '/api/auth/verify': { get: { security: [{ bearerAuth: [] }], summary: 'Verify Clerk bearer JWT' } },
+        '/api/profile': { get: { security: [{ bearerAuth: [] }] }, put: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] } },
+        '/api/settings': { get: { security: [{ bearerAuth: [] }] }, put: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] } },
+        '/api/learning-topics': { get: { security: [{ bearerAuth: [] }] } },
+        '/api/learning-topics/exercises/{exerciseId}/progress': { patch: { security: [{ bearerAuth: [] }] } },
+        '/api/progress': { get: { security: [{ bearerAuth: [] }] } },
+        '/api/recommendations/{id}': { patch: { security: [{ bearerAuth: [] }] } },
+        '/api/resources': { get: { security: [{ bearerAuth: [] }], summary: 'Search curated knowledge resources' } },
+        '/api/resources/{slug}': { get: { security: [{ bearerAuth: [] }] } },
+        '/api/sessions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/sessions/{id}': { get: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/execute': { post: { security: [{ bearerAuth: [] }], summary: 'Run instrumented JavaScript in restricted Docker container' } },
+        '/api/traces': { get: { security: [{ bearerAuth: [] }] } },
+        '/api/traces/{id}': { get: { security: [{ bearerAuth: [] }] } },
+        '/api/snippets': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/snippets/draft': { get: { security: [{ bearerAuth: [] }] }, put: { security: [{ bearerAuth: [] }] } },
+        '/api/snippets/{id}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/predictions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/misconceptions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/misconceptions/{id}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/tests': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/tests/{id}': { delete: { security: [{ bearerAuth: [] }] } },
+        '/api/conversations': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/conversations/{id}': { get: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/conversations/{id}/messages': { post: { security: [{ bearerAuth: [] }] } },
+        '/api/ai-interactions': { get: { security: [{ bearerAuth: [] }] } },
+        '/api/ai/{task}': { post: { security: [{ bearerAuth: [] }], summary: 'Route authenticated request to LangGraph agent service' } },
+        '/api/notifications': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/notifications/read-all': { post: { security: [{ bearerAuth: [] }] } },
+        '/api/notifications/{id}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+      },
+      components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer' } } },
+    })
+  );
+
+  // Enforce Clerk JWT verification on every /api endpoint below
+  app.use('/api', authMiddleware);
+
+  app.use('/api', createProfileRouter());
+  app.use('/api', createLearningRouter());
+  app.use('/api', createLearningCatalogRouter());
+  app.use('/api', createCodingRouter());
+  app.use('/api', createAssessmentRouter());
+  app.use('/api', createTutorRouter());
+  app.use('/api', createNotificationRouter());
+
+  app.use(errorHandler);
+  return app;
+}

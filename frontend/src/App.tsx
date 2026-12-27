@@ -1,14 +1,20 @@
 import { useEffect } from 'react';
 import { useAuth, useUser } from '@clerk/react';
+import { registerClerkTokenGetter } from './api';
 import { Toast } from './components/ui/Toast';
 import { FloatingDevBackground } from './components/background/FloatingDevBackground';
 import { AppRoutes } from './routes/AppRoutes';
 import { useAppStore } from './store/useAppStore';
 
 function ClerkProfileSync() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const { user } = useUser();
   const updateProfile = useAppStore((s) => s.updateProfile);
+
+  useEffect(() => {
+    registerClerkTokenGetter(() => getToken());
+    return () => registerClerkTokenGetter(null);
+  }, [getToken]);
 
   useEffect(() => {
     if (!isLoaded || !isSignedIn || !user) return;

@@ -12,12 +12,16 @@ import {
   Loader2,
   Lock,
   Mail,
-  Phone,
   User,
 } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { AuthInput } from '../../components/ui/AuthInput';
 import { GoogleAuthButton } from '../../components/ui/GoogleAuthButton';
+import {
+  PhoneCountryInput,
+  normalizeToE164,
+  validatePhoneWithCountry,
+} from '../../components/ui/PhoneCountryInput';
 import { useAppStore } from '../../store/useAppStore';
 import { cn } from '../../utils/cn';
 
@@ -33,6 +37,7 @@ export function SignupPage() {
   const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
+  const [countryCode, setCountryCode] = useState('+91');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -43,6 +48,15 @@ export function SignupPage() {
   if (isLoaded && isSignedIn) {
     return <Navigate to="/dashboard" replace />;
   }
+
+function formatClerkPhoneError(message?: string): string | undefined {
+  if (!message) return undefined;
+  const lower = message.toLowerCase();
+  if (lower.includes('country code') || lower.includes('not supported') || lower.includes('undeliverable')) {
+    return `${message} Enable India (+91) SMS delivery under Clerk Dashboard → User & Authentication → SMS Allowlist (or connect Twilio).`;
+  }
+  return message;
+}
 
   const isBusy = fetchStatus === 'fetching' || ssoPending;
 
@@ -89,7 +103,7 @@ export function SignupPage() {
     if (signUp.unverifiedFields.includes('phone_number')) {
       const { error } = await signUp.verifications.sendPhoneCode();
       if (error) {
-        setLocalErrors({ global: error.longMessage || error.message });
+        setLocalErrors({ global: formatClerkPhoneError(error.longMessage || error.message) });
       }
     }
   };
@@ -106,8 +120,9 @@ export function SignupPage() {
     if (!emailAddress.trim() || !emailAddress.includes('@')) {
       nextErrors.emailAddress = 'Enter a valid email address.';
     }
-    if (!phoneNumber.trim() || !phoneNumber.trim().startsWith('+')) {
-      nextErrors.phoneNumber = 'Enter phone in E.164 format (e.g. +15551234567).';
+    const phoneErr = validatePhoneWithCountry(countryCode, phoneNumber);
+    if (phoneErr) {
+      nextErrors.phoneNumber = phoneErr;
     }
     if (password.length < MIN_PASSWORD_LENGTH) {
       nextErrors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
@@ -118,18 +133,19 @@ export function SignupPage() {
       return;
     }
 
+    const formattedPhone = normalizeToE164(countryCode, phoneNumber);
     setLocalErrors({});
     const { error } = await signUp.password({
       emailAddress: emailAddress.trim(),
       password,
       username: username.trim(),
-      phoneNumber: phoneNumber.trim(),
+      phoneNumber: formattedPhone,
       firstName: firstName.trim(),
       lastName: lastName.trim() || undefined,
     });
 
     if (error) {
-      setLocalErrors({ global: error.longMessage || error.message });
+      setLocalErrors({ global: formatClerkPhoneError(error.longMessage || error.message) });
       return;
     }
 
@@ -146,17 +162,29 @@ export function SignupPage() {
   const handleUpdateMissingAttributes = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signUp) return;
+
+    if (signUp.missingFields.includes('phone_number')) {
+      const phoneErr = validatePhoneWithCountry(countryCode, phoneNumber);
+      if (phoneErr) {
+        setLocalErrors({ phoneNumber: phoneErr });
+        return;
+      }
+    }
+
     setLocalErrors({});
+    const formattedPhone = signUp.missingFields.includes('phone_number')
+      ? normalizeToE164(countryCode, phoneNumber)
+      : undefined;
 
     const { error } = await signUp.update({
       username: username.trim() || undefined,
-      phoneNumber: phoneNumber.trim() || undefined,
+      phoneNumber: formattedPhone || undefined,
       firstName: firstName.trim() || undefined,
       lastName: lastName.trim() || undefined,
     });
 
     if (error) {
-      setLocalErrors({ global: error.longMessage || error.message });
+      setLocalErrors({ global: formatClerkPhoneError(error.longMessage || error.message) });
       return;
     }
 
@@ -347,15 +375,19 @@ export function SignupPage() {
           )}
 
           {signUp.missingFields.includes('phone_number') && (
-            <AuthInput
+            <PhoneCountryInput
               id="signup-missing-phone"
-              label="Phone number (E.164 format)"
-              type="tel"
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value)}
-              placeholder="+15551234567"
-              icon={<Phone className="h-4 w-4" />}
-              error={errors?.fields?.phoneNumber?.message}
+              countryCode={countryCode}
+              mobileNumber={phoneNumber}
+              onCountryCodeChange={(code) => {
+                setCountryCode(code);
+                setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
+              }}
+              onMobileNumberChange={(val) => {
+                setPhoneNumber(val);
+                setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
+              }}
+              error={localErrors.phoneNumber || formatClerkPhoneError(errors?.fields?.phoneNumber?.message)}
             />
           )}
 
@@ -437,20 +469,19 @@ export function SignupPage() {
                 error={localErrors.username || errors?.fields?.username?.message}
               />
 
-              <AuthInput
+              <PhoneCountryInput
                 id="signup-phone"
-                label="Phone number"
-                type="tel"
-                autoComplete="tel"
-                value={phoneNumber}
-                onChange={(e) => {
-                  setPhoneNumber(e.target.value);
-                  setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined }));
+                countryCode={countryCode}
+                mobileNumber={phoneNumber}
+                onCountryCodeChange={(code) => {
+                  setCountryCode(code);
+                  setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
                 }}
-                placeholder="+15551234567"
-                labelRight={<span className="text-[10px] text-[#64748B]">E.164</span>}
-                icon={<Phone className="h-4 w-4" />}
-                error={localErrors.phoneNumber || errors?.fields?.phoneNumber?.message}
+                onMobileNumberChange={(val) => {
+                  setPhoneNumber(val);
+                  setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
+                }}
+                error={localErrors.phoneNumber || formatClerkPhoneError(errors?.fields?.phoneNumber?.message)}
               />
             </div>
 
