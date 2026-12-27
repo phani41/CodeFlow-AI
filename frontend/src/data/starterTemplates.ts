@@ -1,7 +1,6 @@
 import type {
   BugReplayTemplate,
   PredictionPrompt,
-  StarterProgram,
   TestSuiteTemplate,
   WhatIfTemplate,
 } from '../types/domain';
@@ -30,92 +29,6 @@ export const SUGGESTED_TUTOR_QUESTIONS = [
   'Explain this code line by line',
   'What happens on the call stack here?',
   'How could an off-by-one bug happen?',
-];
-
-export const STARTER_PROGRAMS: StarterProgram[] = [
-  {
-    id: 'sample-arrays',
-    filename: 'array-average.js',
-    title: 'Array Average Loop',
-    category: 'Arrays',
-    description: 'Accumulate numeric scores across an array using a zero-indexed for loop.',
-    code: `const scores = [72, 91, 64];
-let total = 0;
-
-for (let i = 0; i < scores.length; i++) {
-  total += scores[i];
-}
-
-const average = Math.round((total / scores.length) * 10) / 10;
-console.log("Total:", total);
-console.log("Average:", average);`,
-    defaultInput: '[]',
-    concepts: ['Arrays', 'Loops', 'Arithmetic'],
-  },
-  {
-    id: 'sample-variables',
-    filename: 'variable-swap.js',
-    title: 'Variables & Reassignment',
-    category: 'Variables',
-    description: 'Observe how let bindings update step-by-step while const references remain fixed.',
-    code: `const base = 12;
-let current = base;
-let bonus = 5;
-
-current = current + bonus;
-bonus = bonus * 2;
-const finalScore = current + bonus;
-
-console.log("Final score:", finalScore);`,
-    defaultInput: '[]',
-    concepts: ['Variables', 'Operators'],
-  },
-  {
-    id: 'sample-loops',
-    filename: 'loop-boundary.js',
-    title: 'Loop Boundary Counter',
-    category: 'Loops',
-    description: 'Track how an inclusive <= boundary adds an extra iteration compared to <.',
-    code: `let sum = 0;
-for (let i = 1; i <= 4; i++) {
-  sum += i;
-}
-console.log(sum);`,
-    defaultInput: '[]',
-    concepts: ['Loops', 'Conditions'],
-  },
-  {
-    id: 'sample-conditions',
-    filename: 'classify-score.js',
-    title: 'Conditional Branching',
-    category: 'Conditions',
-    description: 'Inspect branch evaluation order across guard clauses.',
-    code: `function classifyScore(score) {
-  if (score >= 85) return "Distinction";
-  if (score >= 60) return "Pass";
-  return "Retry";
-}
-
-console.log(classifyScore(78));
-console.log(classifyScore(92));`,
-    defaultInput: '[]',
-    concepts: ['Conditions', 'Functions'],
-  },
-  {
-    id: 'sample-functions',
-    filename: 'recursive-sum.js',
-    title: 'Recursive Call Stack',
-    category: 'Functions',
-    description: 'Watch stack frames push and unwind through a recursive base case.',
-    code: `function sumDown(n) {
-  if (n <= 1) return n;
-  return n + sumDown(n - 1);
-}
-
-console.log(sumDown(3));`,
-    defaultInput: '[]',
-    concepts: ['Functions', 'Recursion'],
-  },
 ];
 
 export const PREDICTION_PROMPTS: PredictionPrompt[] = [

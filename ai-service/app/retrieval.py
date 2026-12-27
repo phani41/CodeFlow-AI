@@ -54,14 +54,12 @@ def _collection():
     client = chromadb.PersistentClient(path=path, settings=settings)
     return client.get_or_create_collection("javascript_learning", metadata={"hnsw:space": "cosine"})
 
-@lru_cache(maxsize=2)
-def _openai_embeddings(api_key: str, model_name: str):
-    from langchain_openai import OpenAIEmbeddings
-    return OpenAIEmbeddings(model=model_name, api_key=api_key)
-
-def _embed_documents_or_query(items: list[str] | str, key: str) -> list[list[float]] | list[float]:
-    client = _openai_embeddings(key, os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"))
-    return client.embed_documents(items) if isinstance(items, list) else client.embed_query(items)
+def _resolved_openai_key_if_cloud() -> str | None:
+    key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    base_url = (os.getenv("OPENAI_BASE_URL") or "").strip()
+    if not key or key.lower() == "ollama" or base_url:
+        return None
+    return key
 
 def ingest_documents() -> int:
     collection = _collection()
@@ -82,7 +80,7 @@ def ingest_documents() -> int:
             documents.append(chunk)
             metadatas.append({"source": path.name, "topic": path.stem})
     if documents:
-        key = os.getenv("OPENAI_API_KEY")
+        key = _resolved_openai_key_if_cloud()
         if key:
             embeddings = _embed_documents_or_query(documents, key)
         else:
@@ -97,7 +95,7 @@ def retrieve(query: str, count: int = 4) -> list[dict[str, str]]:
         collection = _collection()
         if collection.count() == 0:
             ingest_documents()
-        key = os.getenv("OPENAI_API_KEY")
+        key = _resolved_openai_key_if_cloud()
         if key:
             vector = _embed_documents_or_query(query, key)
         else:

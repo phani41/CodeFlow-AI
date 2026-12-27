@@ -7,13 +7,33 @@ from .schemas import SharedState
 AGENT_NAMES = {"code_analysis", "execution_analysis", "misconception", "ai_tutor", "test_generation", "learning_recommendation"}
 
 def _plan(task: str) -> list[str]:
-    if task in {"explain", "code-analysis"}: return ["code_analysis"]
-    if task in {"execution", "trace-explanation"}: return ["execution_analysis"]
-    if task in {"misconceptions", "misconception"}: return ["misconception"]
-    if task in {"tutor", "chat"}: return ["ai_tutor"]
-    if task in {"tests", "test-generation"}: return ["test_generation"]
-    if task in {"recommendations", "learning"}: return ["learning_recommendation"]
-    if task in {"compare", "simulator", "bug-replay"}: return ["execution_analysis", "ai_tutor"]
+    if task in {
+        "explain",
+        "explain-selection",
+        "code-analysis",
+        "concepts",
+        "concept",
+        "improve",
+        "suggestions",
+        "performance",
+    }:
+        return ["code_analysis"]
+    if task in {"execution", "trace-explanation"}:
+        return ["execution_analysis"]
+    if task in {"error-explain", "explain-error"}:
+        return ["execution_analysis", "ai_tutor"]
+    if task in {"misconceptions", "misconception"}:
+        return ["misconception"]
+    if task in {"bugs", "find-bugs"}:
+        return ["misconception", "code_analysis"]
+    if task in {"tutor", "chat"}:
+        return ["ai_tutor"]
+    if task in {"tests", "test-generation"}:
+        return ["test_generation"]
+    if task in {"recommendations", "learning"}:
+        return ["learning_recommendation"]
+    if task in {"compare", "simulator", "bug-replay"}:
+        return ["execution_analysis", "ai_tutor"]
     return ["ai_tutor"]
 
 def _router(state: SharedState) -> dict[str, Any]:

@@ -3,6 +3,8 @@ import type {
   AiTaskResponse,
   BackendExecutionTrace,
   CursorPage,
+  DependencyEntry,
+  DependencyInstallResult,
   ExecuteCodeResponse,
   GeneratedTestCase,
   KnowledgeResource,
@@ -10,8 +12,10 @@ import type {
   LearningTopic,
   MisconceptionItem,
   NotificationItem,
+  PackageManagerId,
   PredictionRecord,
   ProgressSummary,
+  RuntimeRegistryStatus,
   SavedSnippet,
   SessionHistoryItem,
   TestRunRecord,
@@ -19,6 +23,10 @@ import type {
   TutorMessage,
   UserProfile,
   UserSettings,
+  WorkspaceExecutionResult,
+  WorkspaceFile,
+  WorkspaceProject,
+  WorkspaceProjectDetail,
 } from '../types/domain';
 
 function jsonRequest<T>(path: string, method: 'POST' | 'PUT' | 'PATCH', data: unknown): Promise<T> {
@@ -98,19 +106,132 @@ export const codingApi = {
   saveDraftSnippet: (input: {
     title?: string;
     filename?: string;
-    language?: LanguageOption;
+    language?: string;
     code: string;
     defaultInput?: string;
   }) => jsonRequest<SavedSnippet>('/api/snippets/draft', 'PUT', input),
   createSnippet: (input: {
     title: string;
     filename: string;
-    language: LanguageOption;
+    description?: string;
+    visibility?: 'private' | 'unlisted' | 'public';
+    language: string;
     code: string;
     defaultInput?: string;
   }) => jsonRequest<SavedSnippet>('/api/snippets', 'POST', input),
   deleteSnippet: (id: string) =>
     apiRequest<void>(`/api/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};
+
+export const workspaceApi = {
+  getRuntimes: () => apiRequest<RuntimeRegistryStatus>('/api/runtimes'),
+  listProjects: () => apiRequest<{ items: WorkspaceProject[] }>('/api/workspaces'),
+  createProject: (input: {
+    name: string;
+    description?: string;
+    language: string;
+    runtimeVersion?: string;
+    framework?: string | null;
+    entryFile?: string;
+    dependencies?: DependencyEntry[];
+    envVars?: Array<{ key: string; value?: string; isSecret: boolean }>;
+    projectConfig?: Record<string, unknown>;
+    initialFiles?: Array<{ path: string; isFolder: boolean; language?: string | null; content: string }>;
+  }) => jsonRequest<WorkspaceProjectDetail>('/api/workspaces', 'POST', input),
+  getProjectDetail: (id: string) =>
+    apiRequest<WorkspaceProjectDetail>(`/api/workspaces/${encodeURIComponent(id)}`),
+  updateProject: (
+    id: string,
+    patch: {
+      name?: string;
+      description?: string;
+      language?: string;
+      runtimeVersion?: string;
+      framework?: string | null;
+      entryFile?: string;
+      dependencies?: DependencyEntry[];
+      envVars?: Array<{ key: string; value?: string; isSecret: boolean }>;
+      projectConfig?: Record<string, unknown>;
+    }
+  ) => jsonRequest<WorkspaceProject>(`/api/workspaces/${encodeURIComponent(id)}`, 'PATCH', patch),
+  deleteProject: (id: string) =>
+    apiRequest<void>(`/api/workspaces/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  createFile: (
+    projectId: string,
+    input: { path: string; isFolder: boolean; language?: string | null; content?: string }
+  ) =>
+    jsonRequest<WorkspaceFile>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/files`,
+      'POST',
+      input
+    ),
+  uploadFiles: (
+    projectId: string,
+    files: Array<{ path: string; content: string; language?: string | null }>
+  ) =>
+    jsonRequest<{ items: WorkspaceFile[] }>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/files/upload`,
+      'POST',
+      { files }
+    ),
+  updateFile: (
+    projectId: string,
+    fileId: string,
+    patch: { path?: string; language?: string | null; content?: string }
+  ) =>
+    jsonRequest<WorkspaceFile>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`,
+      'PATCH',
+      patch
+    ),
+  deleteFile: (projectId: string, fileId: string) =>
+    apiRequest<void>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`,
+      { method: 'DELETE' }
+    ),
+  addDependency: (
+    projectId: string,
+    input: {
+      packageName: string;
+      version?: string;
+      manager: PackageManagerId;
+      isDev?: boolean;
+      installInContainer?: boolean;
+    }
+  ) =>
+    jsonRequest<{ project: WorkspaceProject; installResult?: DependencyInstallResult }>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/dependencies`,
+      'POST',
+      input
+    ),
+  removeDependency: (projectId: string, packageName: string) =>
+    apiRequest<{ project: WorkspaceProject }>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/dependencies/${encodeURIComponent(packageName)}`,
+      { method: 'DELETE' }
+    ),
+  executeWorkspace: (
+    projectId: string,
+    input: {
+      runId?: string;
+      language?: string;
+      runtimeVersion?: string;
+      entryFile?: string;
+      stdin?: string;
+      compilerArgs?: string[];
+      filesOverride?: Array<{ path: string; isFolder: boolean; content: string }>;
+    }
+  ) =>
+    jsonRequest<WorkspaceExecutionResult>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/execute`,
+      'POST',
+      input
+    ),
+  stopWorkspace: (projectId: string, runId: string) =>
+    jsonRequest<{ stopped: boolean }>(
+      `/api/workspaces/${encodeURIComponent(projectId)}/stop`,
+      'POST',
+      { runId }
+    ),
 };
 
 export const assessmentApi = {
@@ -177,7 +298,13 @@ export const tutorApi = {
     task:
       | 'tutor'
       | 'explain'
+      | 'explain-selection'
       | 'code-analysis'
+      | 'concepts'
+      | 'find-bugs'
+      | 'suggest-improvements'
+      | 'error-explain'
+      | 'performance'
       | 'trace-explanation'
       | 'misconceptions'
       | 'tests'

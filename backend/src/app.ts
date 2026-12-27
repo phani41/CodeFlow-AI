@@ -13,6 +13,7 @@ import { createNotificationRouter } from './routes/notification.routes.js';
 import { createProfileRouter } from './routes/profile.routes.js';
 import { createTutorRouter } from './routes/tutor.routes.js';
 import { createWebhooksRouter, type WebhookVerifierFn } from './routes/webhooks.routes.js';
+import { createWorkspaceProjectsRouter } from './routes/workspaceProjects.routes.js';
 
 export interface CreateAppOptions {
   authMiddleware?: RequestHandler;
@@ -84,6 +85,16 @@ export function createApp(options: CreateAppOptions = {}) {
         '/api/snippets': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/snippets/draft': { get: { security: [{ bearerAuth: [] }] }, put: { security: [{ bearerAuth: [] }] } },
         '/api/snippets/{id}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/runtimes': { get: { security: [{ bearerAuth: [] }], summary: 'List supported multi-language runtimes, frameworks, and Docker availability' } },
+        '/api/workspaces': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}': { get: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/files': { post: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/files/upload': { post: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/files/{fileId}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/dependencies': { post: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/dependencies/{name}': { delete: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/execute': { post: { security: [{ bearerAuth: [] }] } },
+        '/api/workspaces/{id}/stop': { post: { security: [{ bearerAuth: [] }] } },
         '/api/predictions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/misconceptions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/misconceptions/{id}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
@@ -109,6 +120,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use('/api', createLearningRouter());
   app.use('/api', createLearningCatalogRouter());
   app.use('/api', createCodingRouter());
+  app.use('/api', createWorkspaceProjectsRouter());
   app.use('/api', createAssessmentRouter());
   app.use('/api', createTutorRouter());
   app.use('/api', createNotificationRouter());

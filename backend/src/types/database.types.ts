@@ -142,6 +142,8 @@ export type Database = {
           duration_ms: number | null
           error_message: string | null
           execution_status: string
+          exit_code: number | null
+          framework: string | null
           id: string
           input: NonNullable<Json>
           kind: string
@@ -150,6 +152,8 @@ export type Database = {
           metadata: NonNullable<Json>
           output: string | null
           prediction_result: string | null
+          project_id: string | null
+          runtime_version: string | null
           started_at: string
           title: string
           topic_id: string | null
@@ -165,6 +169,8 @@ export type Database = {
           duration_ms?: number | null
           error_message?: string | null
           execution_status?: string
+          exit_code?: number | null
+          framework?: string | null
           id?: string
           input?: NonNullable<Json>
           kind: string
@@ -173,6 +179,8 @@ export type Database = {
           metadata?: NonNullable<Json>
           output?: string | null
           prediction_result?: string | null
+          project_id?: string | null
+          runtime_version?: string | null
           started_at?: string
           title: string
           topic_id?: string | null
@@ -187,6 +195,8 @@ export type Database = {
           duration_ms?: number | null
           error_message?: string | null
           execution_status?: string
+          exit_code?: number | null
+          framework?: string | null
           id?: string
           input?: NonNullable<Json>
           kind?: string
@@ -195,6 +205,8 @@ export type Database = {
           metadata?: NonNullable<Json>
           output?: string | null
           prediction_result?: string | null
+          project_id?: string | null
+          runtime_version?: string | null
           started_at?: string
           title?: string
           topic_id?: string | null
@@ -215,6 +227,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "user_topic_progress"
             referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "coding_sessions_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_projects"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "coding_sessions_topic_id_fkey"
@@ -1231,6 +1250,170 @@ export type Database = {
           },
         ]
       }
+      workspace_files: {
+        Row: {
+          clerk_user_id: string
+          content: string
+          created_at: string
+          id: string
+          is_folder: boolean
+          language: string | null
+          path: string
+          project_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          clerk_user_id: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_folder?: boolean
+          language?: string | null
+          path: string
+          project_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          clerk_user_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          is_folder?: boolean
+          language?: string | null
+          path?: string
+          project_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_files_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "workspace_files_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "workspace_files_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_files_project_owner_fkey"
+            columns: ["project_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_projects"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "workspace_files_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_files_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      workspace_projects: {
+        Row: {
+          clerk_user_id: string
+          created_at: string
+          dependencies: NonNullable<Json>
+          description: string
+          entry_file: string
+          env_vars: NonNullable<Json>
+          framework: string | null
+          id: string
+          language: string
+          name: string
+          project_config: NonNullable<Json>
+          runtime_version: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          clerk_user_id: string
+          created_at?: string
+          dependencies?: NonNullable<Json>
+          description?: string
+          entry_file?: string
+          env_vars?: NonNullable<Json>
+          framework?: string | null
+          id?: string
+          language?: string
+          name: string
+          project_config?: NonNullable<Json>
+          runtime_version?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          clerk_user_id?: string
+          created_at?: string
+          dependencies?: NonNullable<Json>
+          description?: string
+          entry_file?: string
+          env_vars?: NonNullable<Json>
+          framework?: string | null
+          id?: string
+          language?: string
+          name?: string
+          project_config?: NonNullable<Json>
+          runtime_version?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_projects_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "workspace_projects_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "workspace_projects_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_projects_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
     }
     Views: {
       user_topic_progress: {
@@ -1456,4 +1639,3 @@ export const Constants = {
     Enums: {},
   },
 } as const
-

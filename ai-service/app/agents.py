@@ -12,13 +12,16 @@ def _cached_chat_model(api_key: str, model_name: str, base_url: str | None):
     from langchain_openai import ChatOpenAI
     return ChatOpenAI(model=model_name, temperature=0.2, api_key=api_key, base_url=base_url)
 
+def _active_model_name() -> str:
+    return (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip() or "gpt-4o-mini"
+
 def _model():
     key = (os.getenv("OPENAI_API_KEY") or "").strip()
     base_url = (os.getenv("OPENAI_BASE_URL") or "").strip() or None
     if not key and not base_url:
         return None
     resolved_key = key or "ollama"
-    model_name = (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip() or "gpt-4o-mini"
+    model_name = _active_model_name()
     return _cached_chat_model(
         resolved_key,
         model_name,
@@ -47,18 +50,19 @@ def run_agent(name: str, payload: dict[str, Any], context: list[dict[str, str]],
         confidence = parsed.get("confidence", 0.65)
         try: confidence = max(0.0, min(1.0, float(confidence)))
         except (TypeError, ValueError): confidence = 0.5
-        return {"mode": "llm", "explanation": str(parsed.get("explanation") or answer), "confidence": confidence, "evidence": [str(item)[:240] for item in evidence[:12]], "sources": [{"source": item["source"], "topic": item.get("topic", "")} for item in context], "suggestions": parsed.get("suggestions", []) if isinstance(parsed.get("suggestions"), list) else [], "tests": parsed.get("tests", []) if isinstance(parsed.get("tests"), list) else [], "concepts": parsed.get("concepts", []) if isinstance(parsed.get("concepts"), list) else [], "raw": answer}
+        return {"mode": "llm", "model_used": _active_model_name(), "explanation": str(parsed.get("explanation") or answer), "confidence": confidence, "evidence": [str(item)[:240] for item in evidence[:12]], "sources": [{"source": item["source"], "topic": item.get("topic", "")} for item in context], "suggestions": parsed.get("suggestions", []) if isinstance(parsed.get("suggestions"), list) else [], "tests": parsed.get("tests", []) if isinstance(parsed.get("tests"), list) else [], "concepts": parsed.get("concepts", []) if isinstance(parsed.get("concepts"), list) else [], "raw": answer}
     sources = [{"source": item["source"], "topic": item.get("topic", "")} for item in context]
     code = str(payload.get("code", ""))
+    language = str(payload.get("language") or "the active language")
     trace = payload.get("trace", [])
     if name == "test_generation":
         tests = [
-            {"category": "normal", "input": [], "expected": "Review expected output against your program", "expectedVerified": False},
-            {"category": "boundary", "input": [0], "expected": "Review expected output against your program", "expectedVerified": False},
-            {"category": "edge", "input": [None], "expected": "Review expected output against your program", "expectedVerified": False},
-            {"category": "invalid", "input": [""], "expected": "Review expected output against your program", "expectedVerified": False},
+            {"category": "normal", "label": "Nominal input", "input": [], "expected": "Review expected output against your program", "expectedVerified": False},
+            {"category": "boundary", "label": "Boundary value", "input": [0], "expected": "Review expected output against your program", "expectedVerified": False},
+            {"category": "edge", "label": "Empty or null input", "input": [None], "expected": "Review expected output against your program", "expectedVerified": False},
+            {"category": "invalid", "label": "Invalid type input", "input": [""], "expected": "Review expected output against your program", "expectedVerified": False},
         ]
-        return {"mode": "local_retrieval", "explanation": "Created starter inputs. Expected outputs are unverified until you run the cases.", "tests": tests, "confidence": 0.42, "evidence": ["test categories requested"], "sources": sources}
+        return {"mode": "local_retrieval", "explanation": f"Created starter {language} test inputs. Expected outputs remain unverified until executed.", "tests": tests, "confidence": 0.42, "evidence": ["test categories requested"], "sources": sources}
     if name == "execution_analysis":
         lines = [f"Step {item.get('step')}: {item.get('kind')} at line {item.get('line', '?')}" for item in trace[:12]]
         explanation = "The trace contains no instrumented events yet." if not lines else "Observed execution events:\n" + "\n".join(lines)
@@ -100,7 +104,7 @@ def run_agent(name: str, payload: dict[str, Any], context: list[dict[str, str]],
             return {"mode": "local_retrieval", "explanation": f"This suggestion uses {len(results)} recorded prediction attempt(s) for {concept}, with {accuracy}% correct.", "confidence": min(0.85, 0.45 + len(results) * 0.05), "evidence": [f"{concept}: {sum(results)}/{len(results)} correct predictions"], "suggestions": [f"{verb.capitalize()} {concept} by predicting a new example, then explain each intermediate value before running it."], "concepts": [concept], "sources": sources}
         return {"mode": "local_retrieval", "explanation": "No concept-level prediction history is available yet, so this diagnostic exercise will gather the first learning signal.", "confidence": 0.25, "evidence": [f"{len(evidence)} history records supplied; none contain concept prediction evidence"], "suggestions": ["Trace a loop with zero, one, and two iterations, then predict its final counter value."], "sources": sources}
     if name == "code_analysis":
-        return {"mode": "local_retrieval", "explanation": f"The submitted code has {len(code.splitlines())} lines. Read it from the first executed statement, then follow each condition and value update.", "confidence": 0.35, "evidence": ["Code text supplied by learner"], "concepts": [item.get("topic", "JavaScript fundamentals") for item in context], "suggestions": ["Run the code and ask for an explanation of its trace."], "sources": sources}
+        return {"mode": "local_retrieval", "explanation": f"The {language} snippet has {len(code.splitlines())} lines. Trace control flow from the entry point and verify boundary/type assumptions (configure an LLM key or Ollama endpoint for full multi-language static/semantic analysis).", "confidence": 0.35, "evidence": [f"{language} source supplied"], "concepts": [item.get("topic", language) for item in context] or [language], "suggestions": ["Run the workspace inside its container runtime or ask AI Tutor with a configured model for deep diagnostics."], "sources": sources}
     question = str(payload.get("question", ""))
     retrieved = context[0]["text"] if context else "No matching knowledge excerpt was retrieved."
     answer = f"{question}\n\nHere is a useful starting point from the provided context: {retrieved[:700]}" if question else f"I can help explain the code you share. {retrieved[:700]}"

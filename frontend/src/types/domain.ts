@@ -19,6 +19,7 @@ export interface UserProfile {
 }
 
 export interface UserSettings {
+  uiTheme?: 'light' | 'dark';
   editorTheme: 'dark' | 'midnight' | 'light';
   editorFontSize: number;
   defaultReplaySpeed: number;
@@ -35,29 +36,165 @@ export interface NotificationItem {
   id: string;
   title: string;
   description: string;
-  time: string;
+  time?: string;
   read: boolean;
   link: string;
   kind: 'insight' | 'achievement' | 'reminder';
   createdAt?: string;
 }
 
-export interface StarterProgram {
+export type PackageManagerId =
+  | 'npm'
+  | 'pnpm'
+  | 'yarn'
+  | 'pip'
+  | 'poetry'
+  | 'maven'
+  | 'gradle'
+  | 'composer'
+  | 'cargo'
+  | 'go';
+
+export type LanguageExecutionMode = 'container' | 'browser-preview' | 'editor-only';
+
+export interface LanguageRuntimeConfig {
   id: string;
-  filename: string;
-  title: string;
-  category: 'Variables' | 'Loops' | 'Conditions' | 'Functions' | 'Arrays';
+  displayName: string;
+  monacoLanguage: string;
+  fileExtensions: string[];
+  defaultEntryFile: string;
+  supportedVersions: string[];
+  defaultVersion: string;
+  dockerImage: string;
+  versionImages?: Record<string, string>;
+  executionMode: LanguageExecutionMode;
+  compiled: boolean;
+  compileCommand?: string;
+  executeCommand: string;
+  entryPointRule: string;
+  packageManagers: PackageManagerId[];
+  dependencyManifestFile?: string;
+  stdinSupported: boolean;
+  timeoutMs: number;
+  memoryMb: number;
+  cpus: string;
+  pidsLimit: number;
+  supportsAstTrace: boolean;
+  notes?: string;
+}
+
+export interface FrameworkConfig {
+  id: string;
+  name: string;
+  languageId: string;
+  packageManager?: PackageManagerId;
+  configFile: string;
+  buildCommand: string;
+  devCommand: string;
+  previewPort: number;
+  executionMode: 'browser-preview' | 'container-server';
+  runtimeRequirement: string;
+}
+
+export interface RuntimeRegistryStatus {
+  dockerAvailable: boolean;
+  dockerVersion: string | null;
+  dockerReason: string | null;
+  languages: LanguageRuntimeConfig[];
+  frameworks: FrameworkConfig[];
+}
+
+export interface DependencyEntry {
+  name: string;
+  version: string;
+  manager: PackageManagerId;
+  isDev: boolean;
+}
+
+export interface PublicEnvVar {
+  key: string;
+  isSecret: boolean;
+  hasValue: boolean;
+  value: string;
+}
+
+export interface WorkspaceFile {
+  id: string;
+  projectId: string;
+  path: string;
+  isFolder: boolean;
+  language: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceProject {
+  id: string;
+  name: string;
   description: string;
-  code: string;
-  defaultInput: string;
-  concepts: string[];
+  language: string;
+  runtimeVersion: string;
+  framework: string | null;
+  entryFile: string;
+  dependencies: DependencyEntry[];
+  envVars: PublicEnvVar[];
+  projectConfig: Record<string, unknown>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkspaceProjectDetail extends WorkspaceProject {
+  files: WorkspaceFile[];
+}
+
+export interface WorkspaceExecutionResult {
+  ok: boolean;
+  runId: string;
+  executionAvailable: boolean;
+  executionMode: LanguageExecutionMode;
+  status:
+    | 'completed'
+    | 'compile_error'
+    | 'runtime_error'
+    | 'timed_out'
+    | 'stopped'
+    | 'unavailable'
+    | 'preview_ready'
+    | 'editor_only';
+  unavailableReason?: string;
+  languageId: string;
+  languageName: string;
+  runtimeVersion: string;
+  framework?: string | null;
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  durationMs: number;
+  commandSummary?: string;
+  sessionId?: string;
+}
+
+export interface DependencyInstallResult {
+  ok: boolean;
+  available: boolean;
+  manager: PackageManagerId;
+  packageName: string;
+  version?: string;
+  stdout: string;
+  stderr: string;
+  exitCode: number | null;
+  durationMs: number;
+  unavailableReason?: string;
 }
 
 export interface SavedSnippet {
   id: string;
   title: string;
   filename: string;
-  language: LanguageOption;
+  description?: string;
+  visibility?: 'private' | 'unlisted' | 'public';
+  language: string;
   code: string;
   defaultInput: string;
   isDraft: boolean;
@@ -80,7 +217,7 @@ export interface BackendExecutionTrace {
   id: string;
   sessionId: string | null;
   title: string;
-  language: LanguageOption;
+  language: string;
   code: string;
   steps: TraceEventDto[];
   truncated: boolean;
@@ -180,6 +317,8 @@ export interface TutorConversation {
   title: string;
   updatedAt: string;
   attachedCode: string;
+  aiModel?: string | null;
+  status?: 'active' | 'archived';
   messages: TutorMessage[];
 }
 
@@ -269,6 +408,8 @@ export interface LearningTopic {
   slug?: string;
   title: string;
   description: string;
+  category?: 'Fundamentals' | 'Control Flow' | 'Functions' | 'Data Structures' | 'Debugging';
+  language?: string;
   difficulty: ExperienceLevel;
   progress: number;
   status: 'Completed' | 'In Progress' | 'Up Next';
@@ -293,11 +434,18 @@ export interface SessionHistoryItem {
   id: string;
   title: string;
   kind: 'Playground' | 'Prediction' | 'Bug Replay' | 'Simulator' | 'Visualizer';
-  language: LanguageOption;
+  language: string;
   createdAt: string;
   updatedAt?: string;
   predictionResult?: 'Correct' | 'Incorrect' | 'Not Predicted' | null;
   executionStatus: 'Completed' | 'Runtime Error' | 'Simulated';
+  projectId?: string | null;
+  runtimeVersion?: string | null;
+  framework?: string | null;
+  exitCode?: number | null;
+  startedAt?: string;
+  completedAt?: string | null;
+  durationMs?: number | null;
   traceId?: string;
   metadata?: Record<string, unknown>;
   code: string;

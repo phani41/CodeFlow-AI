@@ -56,6 +56,8 @@ const { mockConfig, dbMock } = vi.hoisted(() => ({
       },
     ] as Array<Record<string, unknown>>,
     progress: new Map<string, Record<string, unknown>>(),
+    workspaceProjects: [] as Array<Record<string, unknown>>,
+    workspaceFiles: [] as Array<Record<string, unknown>>,
     sessions: [] as Array<Record<string, unknown>>,
     traces: [] as Array<Record<string, unknown>>,
     snippets: [] as Array<Record<string, unknown>>,
@@ -172,6 +174,10 @@ vi.mock('./config/supabase.js', () => {
         return dbMock.notifications;
       case 'knowledge_resources':
         return dbMock.resources;
+      case 'workspace_projects':
+        return dbMock.workspaceProjects;
+      case 'workspace_files':
+        return dbMock.workspaceFiles;
       default:
         return [];
     }
@@ -181,7 +187,7 @@ vi.mock('./config/supabase.js', () => {
     const state = {
       mode: 'select' as 'select' | 'insert' | 'update' | 'upsert' | 'delete',
       filters: [] as Array<(row: Record<string, unknown>) => boolean>,
-      payload: null as Record<string, unknown> | null,
+      payload: null as Record<string, unknown> | Array<Record<string, unknown>> | null,
       conflict: '',
       orderBy: [] as Array<{ col: string; asc: boolean }>,
       limitCount: 1000,
@@ -226,42 +232,77 @@ vi.mock('./config/supabase.js', () => {
 
       if (state.mode === 'insert' && state.payload) {
         const now = new Date(Date.now() + dbMock.idSeq * 1000).toISOString();
-        const row = {
-          id: makeUuid(dbMock.idSeq++),
-          created_at: now,
-          updated_at: now,
-          started_at: now,
-          completed_at: null,
-          duration_ms: null,
-          topic_id: null,
-          description: '',
-          visibility: 'private',
-          ai_model: null,
-          status: 'active',
-          ai_mode: null,
-          model_used: null,
-          prompt_tokens: null,
-          completion_tokens: null,
-          total_tokens: null,
-          metadata: {},
-          sources: [],
-          read: false,
-          ...state.payload,
-        };
-        if (table === 'coding_sessions') dbMock.sessions.push(row);
-        else if (table === 'saved_snippets') dbMock.snippets.push(row);
-        else if (table === 'test_runs') dbMock.testRuns.push(row);
-        else if (table === 'tutor_conversations') dbMock.conversations.push(row);
-        else if (table === 'tutor_messages') dbMock.messages.push(row);
-        else if (table === 'ai_interactions') dbMock.aiInteractions.push(row);
-        else if (table === 'notifications') dbMock.notifications.push(row);
-        return { data: state.single ? row : [row], error: null };
+        const items = Array.isArray(state.payload) ? state.payload : [state.payload];
+        const insertedRows = items.map((item) => {
+          const row = {
+            id: makeUuid(dbMock.idSeq++),
+            created_at: now,
+            updated_at: now,
+            started_at: now,
+            completed_at: null,
+            duration_ms: null,
+            topic_id: null,
+            project_id: null,
+            runtime_version: null,
+            framework: null,
+            exit_code: null,
+            description: '',
+            visibility: 'private',
+            ai_model: null,
+            status: 'active',
+            ai_mode: null,
+            model_used: null,
+            prompt_tokens: null,
+            completion_tokens: null,
+            total_tokens: null,
+            metadata: {},
+            sources: [],
+            read: false,
+            ...item,
+          };
+          if (table === 'coding_sessions') dbMock.sessions.push(row);
+          else if (table === 'saved_snippets') dbMock.snippets.push(row);
+          else if (table === 'test_runs') dbMock.testRuns.push(row);
+          else if (table === 'tutor_conversations') dbMock.conversations.push(row);
+          else if (table === 'tutor_messages') dbMock.messages.push(row);
+          else if (table === 'ai_interactions') dbMock.aiInteractions.push(row);
+          else if (table === 'notifications') dbMock.notifications.push(row);
+          else if (table === 'workspace_projects') dbMock.workspaceProjects.push(row);
+          else if (table === 'workspace_files') dbMock.workspaceFiles.push(row);
+          return row;
+        });
+        return { data: state.single ? insertedRows[0] : insertedRows, error: null };
       }
 
       if (state.mode === 'upsert' && state.payload) {
         const now = new Date().toISOString();
+        if (table === 'workspace_files') {
+          const items = Array.isArray(state.payload) ? state.payload : [state.payload];
+          const out: Array<Record<string, unknown>> = [];
+          for (const item of items) {
+            const idx = dbMock.workspaceFiles.findIndex(
+              (f) => f.project_id === item.project_id && f.path === item.path
+            );
+            const row = {
+              id: idx >= 0 ? dbMock.workspaceFiles[idx].id : makeUuid(dbMock.idSeq++),
+              created_at: idx >= 0 ? dbMock.workspaceFiles[idx].created_at : now,
+              updated_at: now,
+              is_folder: false,
+              content: '',
+              ...item,
+            };
+            if (idx >= 0) dbMock.workspaceFiles[idx] = row;
+            else dbMock.workspaceFiles.push(row);
+            out.push(row);
+          }
+          return { data: state.single ? out[0] : out, error: null };
+        }
+        if (Array.isArray(state.payload)) {
+          return { data: [], error: null };
+        }
+        const singlePayload = state.payload;
         if (table === 'user_settings') {
-          const uid = String(state.payload.user_id);
+          const uid = String(singlePayload.user_id);
           const existing = dbMock.settings.get(uid);
           const merged = {
             id: makeUuid(dbMock.idSeq++),
@@ -277,32 +318,32 @@ vi.mock('./config/supabase.js', () => {
             created_at: now,
             updated_at: now,
             ...existing,
-            ...state.payload,
+            ...singlePayload,
           };
           dbMock.settings.set(uid, merged);
           return { data: state.single ? merged : [merged], error: null };
         }
         if (table === 'user_exercise_progress') {
-          const key = `${state.payload.user_id}:${state.payload.exercise_id}`;
+          const key = `${singlePayload.user_id}:${singlePayload.exercise_id}`;
           const existing = dbMock.progress.get(key);
           const merged = {
             id: existing?.id ?? makeUuid(dbMock.idSeq++),
             created_at: existing?.created_at ?? now,
             updated_at: now,
-            ...state.payload,
+            ...singlePayload,
           };
           dbMock.progress.set(key, merged);
           return { data: state.single ? merged : [merged], error: null };
         }
         if (table === 'misconceptions') {
           const idx = dbMock.misconceptions.findIndex(
-            (m) => m.user_id === state.payload!.user_id && m.slug === state.payload!.slug
+            (m) => m.user_id === singlePayload.user_id && m.slug === singlePayload.slug
           );
           const row = {
             id: idx >= 0 ? dbMock.misconceptions[idx].id : makeUuid(dbMock.idSeq++),
             created_at: idx >= 0 ? dbMock.misconceptions[idx].created_at : now,
             updated_at: now,
-            ...state.payload,
+            ...singlePayload,
           };
           if (idx >= 0) dbMock.misconceptions[idx] = row;
           else dbMock.misconceptions.push(row);
@@ -337,6 +378,8 @@ vi.mock('./config/supabase.js', () => {
         else if (table === 'test_runs') removeFrom(dbMock.testRuns);
         else if (table === 'tutor_conversations') removeFrom(dbMock.conversations);
         else if (table === 'notifications') removeFrom(dbMock.notifications);
+        else if (table === 'workspace_projects') removeFrom(dbMock.workspaceProjects);
+        else if (table === 'workspace_files') removeFrom(dbMock.workspaceFiles);
         return { data: filtered, error: null };
       }
 
@@ -349,12 +392,15 @@ vi.mock('./config/supabase.js', () => {
         if (opts?.count) state.wantCount = true;
         return builder;
       },
-      insert: (payload: Record<string, unknown>) => {
+      insert: (payload: Record<string, unknown> | Array<Record<string, unknown>>) => {
         state.mode = 'insert';
         state.payload = payload;
         return builder;
       },
-      upsert: (payload: Record<string, unknown>, opts?: { onConflict?: string }) => {
+      upsert: (
+        payload: Record<string, unknown> | Array<Record<string, unknown>>,
+        opts?: { onConflict?: string }
+      ) => {
         state.mode = 'upsert';
         state.payload = payload;
         state.conflict = opts?.onConflict ?? '';
@@ -371,6 +417,15 @@ vi.mock('./config/supabase.js', () => {
       },
       eq: (col: string, val: unknown) => {
         state.filters.push((r) => r[col] === val);
+        return builder;
+      },
+      in: (col: string, vals: unknown[]) => {
+        state.filters.push((r) => vals.includes(r[col]));
+        return builder;
+      },
+      like: (col: string, pattern: string) => {
+        const prefix = pattern.endsWith('%') ? pattern.slice(0, -1) : pattern;
+        state.filters.push((r) => String(r[col] ?? '').startsWith(prefix));
         return builder;
       },
       is: (col: string, val: unknown) => {
@@ -922,5 +977,87 @@ describe('Express Clerk + Supabase API suite', () => {
     expect(sessRes.status).toBe(200);
     const sessBody = (await sessRes.json()) as { metadata: Record<string, unknown> };
     expect(sessBody.metadata).toMatchObject({ traceId: predBody.traceId });
+  });
+
+  it('supports universal multi-language runtimes, project/file CRUD, ownership isolation, secret masking, and multi-language snippets', async () => {
+    const runtimesRes = await request('/api/runtimes', {
+      headers: { authorization: 'Bearer valid_alice' },
+    });
+    expect(runtimesRes.status).toBe(200);
+    const runtimes = (await runtimesRes.json()) as {
+      dockerAvailable: boolean;
+      languages: Array<{ id: string }>;
+      frameworks: Array<{ id: string }>;
+    };
+    expect(runtimes.languages.length).toBeGreaterThanOrEqual(20);
+    expect(runtimes.frameworks.length).toBeGreaterThanOrEqual(10);
+
+    const createProjRes = await request('/api/workspaces', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({
+        name: 'Polyglot App',
+        language: 'python',
+        runtimeVersion: '3.12',
+        entryFile: 'main.py',
+        envVars: [{ key: 'API_TOKEN', value: 'alice-secret-value-123', isSecret: true }],
+      }),
+    });
+    expect(createProjRes.status).toBe(201);
+    const project = (await createProjRes.json()) as {
+      id: string;
+      envVars: Array<{ key: string; value: string; isSecret: boolean }>;
+      files: Array<{ id: string; path: string }>;
+    };
+    expect(project.envVars[0]).toMatchObject({ key: 'API_TOKEN', isSecret: true, value: '••••••••' });
+    expect(project.files[0].path).toBe('main.py');
+
+    // Bob cannot read or mutate Alice's workspace
+    const bobGet = await request(`/api/workspaces/${project.id}`, {
+      headers: { authorization: 'Bearer valid_bob' },
+    });
+    expect(bobGet.status).toBe(403);
+
+    const createFileRes = await request(`/api/workspaces/${project.id}/files`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ path: 'utils/math.py', isFolder: false, content: 'def add(a, b): return a + b' }),
+    });
+    expect(createFileRes.status).toBe(201);
+
+    const depRes = await request(`/api/workspaces/${project.id}/dependencies`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ packageName: 'pydantic', version: '2.9.0', manager: 'pip', installInContainer: false }),
+    });
+    expect(depRes.status).toBe(200);
+
+    // Multi-language snippet bookmark
+    const rustSnippet = await request('/api/snippets', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({
+        title: 'Rust Main',
+        filename: 'main.rs',
+        language: 'rust',
+        code: 'fn main() { println!("ok"); }',
+      }),
+    });
+    expect(rustSnippet.status).toBe(201);
+    expect(await rustSnippet.json()).toMatchObject({ language: 'Rust' });
+
+    // Workspace execution reports clear unavailable state when Docker CLI/Engine is absent (never fakes output)
+    const execRes = await request(`/api/workspaces/${project.id}/execute`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ stdin: '' }),
+    });
+    expect(execRes.status).toBe(200);
+    const execBody = (await execRes.json()) as {
+      executionMode: string;
+      status: string;
+      executionAvailable: boolean;
+    };
+    expect(['completed', 'runtime_error', 'unavailable']).toContain(execBody.status);
   });
 });

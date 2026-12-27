@@ -1,3 +1,4 @@
+import { resolveLanguageRuntime } from '../config/runtimes.js';
 import { getSupabaseClient } from '../config/supabase.js';
 import { AppError, mapDatabaseError } from '../middleware/errorHandler.js';
 import type { CursorPage, TraceEvent } from '../types.js';
@@ -13,7 +14,7 @@ export interface CodingSessionDto {
   id: string;
   title: string;
   kind: 'Playground' | 'Prediction' | 'Bug Replay' | 'Simulator' | 'Visualizer';
-  language: 'JavaScript' | 'Python' | 'TypeScript';
+  language: string;
   code: string;
   input: unknown[];
   output: string | null;
@@ -21,6 +22,10 @@ export interface CodingSessionDto {
   executionStatus: 'Completed' | 'Runtime Error' | 'Simulated';
   predictionResult: 'Correct' | 'Incorrect' | 'Not Predicted' | null;
   topicId: string | null;
+  projectId: string | null;
+  runtimeVersion: string | null;
+  framework: string | null;
+  exitCode: number | null;
   startedAt: string;
   completedAt: string | null;
   durationMs: number | null;
@@ -33,7 +38,7 @@ export interface ExecutionTraceDto {
   id: string;
   sessionId: string | null;
   title: string;
-  language: 'JavaScript' | 'Python' | 'TypeScript';
+  language: string;
   code: string;
   steps: unknown[];
   truncated: boolean;
@@ -46,7 +51,7 @@ export interface SavedSnippetDto {
   filename: string;
   description: string;
   visibility: 'private' | 'unlisted' | 'public';
-  language: 'JavaScript' | 'Python' | 'TypeScript';
+  language: string;
   code: string;
   defaultInput: string;
   isDraft: boolean;
@@ -54,12 +59,16 @@ export interface SavedSnippetDto {
   updatedAt: string;
 }
 
+function normalizeDisplayLanguage(value: string): string {
+  return resolveLanguageRuntime(value)?.displayName ?? value;
+}
+
 function mapSessionRow(row: SessionRow): CodingSessionDto {
   return {
     id: row.id,
     title: row.title,
     kind: row.kind as CodingSessionDto['kind'],
-    language: row.language as CodingSessionDto['language'],
+    language: row.language,
     code: row.code,
     input: Array.isArray(row.input) ? row.input : [],
     output: row.output,
@@ -67,6 +76,10 @@ function mapSessionRow(row: SessionRow): CodingSessionDto {
     executionStatus: row.execution_status as CodingSessionDto['executionStatus'],
     predictionResult: (row.prediction_result as CodingSessionDto['predictionResult']) ?? null,
     topicId: row.topic_id,
+    projectId: row.project_id,
+    runtimeVersion: row.runtime_version,
+    framework: row.framework,
+    exitCode: row.exit_code,
     startedAt: row.started_at,
     completedAt: row.completed_at,
     durationMs: row.duration_ms,
@@ -84,7 +97,7 @@ function mapTraceRow(row: TraceRow): ExecutionTraceDto {
     id: row.id,
     sessionId: row.session_id,
     title: row.title,
-    language: row.language as ExecutionTraceDto['language'],
+    language: row.language,
     code: row.code,
     steps: Array.isArray(row.steps) ? row.steps : [],
     truncated: row.truncated,
@@ -99,7 +112,7 @@ function mapSnippetRow(row: SnippetRow): SavedSnippetDto {
     filename: row.filename,
     description: row.description,
     visibility: row.visibility as SavedSnippetDto['visibility'],
-    language: row.language as SavedSnippetDto['language'],
+    language: row.language,
     code: row.code,
     defaultInput: row.default_input,
     isDraft: row.is_draft,
@@ -176,7 +189,7 @@ export async function createCodingSession(
   input: {
     title: string;
     kind: 'Playground' | 'Prediction' | 'Bug Replay' | 'Simulator' | 'Visualizer';
-    language: 'JavaScript' | 'Python' | 'TypeScript';
+    language: string;
     code: string;
     input: unknown[];
     output?: string | null;
@@ -225,7 +238,7 @@ export async function createCodingSession(
       clerk_user_id: clerkUserId,
       title: input.title,
       kind: input.kind,
-      language: input.language,
+      language: normalizeDisplayLanguage(input.language),
       code: input.code,
       input: input.input as unknown as NonNullable<Json>,
       output: input.output ?? null,
@@ -398,12 +411,13 @@ export async function upsertDraftSnippet(
   input: {
     title: string;
     filename: string;
-    language: 'JavaScript' | 'Python' | 'TypeScript';
+    language: string;
     code: string;
     defaultInput: string;
   }
 ): Promise<SavedSnippetDto> {
   const supabase = getSupabaseClient();
+  const normalizedLanguage = normalizeDisplayLanguage(input.language);
   const { data: existing, error: selErr } = await supabase
     .from('saved_snippets')
     .select('*')
@@ -419,7 +433,7 @@ export async function upsertDraftSnippet(
       .update({
         title: input.title,
         filename: input.filename,
-        language: input.language,
+        language: normalizedLanguage,
         code: input.code,
         default_input: input.defaultInput,
       })
@@ -439,7 +453,7 @@ export async function upsertDraftSnippet(
       clerk_user_id: clerkUserId,
       title: input.title,
       filename: input.filename,
-      language: input.language,
+      language: normalizedLanguage,
       code: input.code,
       default_input: input.defaultInput,
       is_draft: true,
@@ -459,7 +473,7 @@ export async function createSavedSnippet(
     filename: string;
     description?: string;
     visibility?: 'private' | 'unlisted' | 'public';
-    language: 'JavaScript' | 'Python' | 'TypeScript';
+    language: string;
     code: string;
     defaultInput: string;
     isDraft?: boolean;
@@ -479,7 +493,7 @@ export async function createSavedSnippet(
       filename: input.filename,
       description: input.description ?? '',
       visibility: input.visibility ?? 'private',
-      language: input.language,
+      language: normalizeDisplayLanguage(input.language),
       code: input.code,
       default_input: input.defaultInput,
       is_draft: false,
@@ -499,7 +513,7 @@ export async function updateSavedSnippet(
     filename?: string;
     description?: string;
     visibility?: 'private' | 'unlisted' | 'public';
-    language?: 'JavaScript' | 'Python' | 'TypeScript';
+    language?: string;
     code?: string;
     defaultInput?: string;
   }
@@ -522,7 +536,7 @@ export async function updateSavedSnippet(
   if (input.filename !== undefined) patch.filename = input.filename;
   if (input.description !== undefined) patch.description = input.description;
   if (input.visibility !== undefined) patch.visibility = input.visibility;
-  if (input.language !== undefined) patch.language = input.language;
+  if (input.language !== undefined) patch.language = normalizeDisplayLanguage(input.language);
   if (input.code !== undefined) patch.code = input.code;
   if (input.defaultInput !== undefined) patch.default_input = input.defaultInput;
 

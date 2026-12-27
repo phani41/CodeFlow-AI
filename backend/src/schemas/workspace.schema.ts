@@ -1,8 +1,16 @@
 import { z } from 'zod';
+import { resolveLanguageRuntime } from '../config/runtimes.js';
 import { cursorPaginationSchema } from './learning.schema.js';
 import { languageSchema } from './profile.schema.js';
 
 export const uuidParamSchema = z.string().uuid('Invalid resource UUID identifier.');
+
+export const universalLanguageSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(40)
+  .refine((val) => Boolean(resolveLanguageRuntime(val)), 'Unsupported programming language.');
 
 export const sessionKindSchema = z.enum([
   'Playground',
@@ -18,7 +26,7 @@ export const predictionResultSchema = z.enum(['Correct', 'Incorrect', 'Not Predi
 export const sessionsQuerySchema = cursorPaginationSchema.extend({
   kind: sessionKindSchema.optional(),
   executionStatus: executionStatusSchema.optional(),
-  language: languageSchema.optional(),
+  language: universalLanguageSchema.optional(),
   q: z.string().max(120).optional(),
 });
 
@@ -26,7 +34,7 @@ export const createSessionSchema = z
   .object({
     title: z.string().trim().min(1).max(140).default('Untitled session'),
     kind: sessionKindSchema.default('Playground'),
-    language: languageSchema.default('JavaScript'),
+    language: universalLanguageSchema.default('JavaScript'),
     code: z.string().min(1).max(50_000),
     input: z.array(z.unknown()).max(100).default([]),
     output: z.string().max(50_000).nullable().optional(),
@@ -54,10 +62,10 @@ export const executeCodeSchema = z
 export const createSnippetSchema = z
   .object({
     title: z.string().trim().min(1).max(140),
-    filename: z.string().trim().min(1).max(120).default('scratchpad.js'),
+    filename: z.string().trim().min(1).max(120).default('main.txt'),
     description: z.string().max(1000).default(''),
     visibility: z.enum(['private', 'unlisted', 'public']).default('private'),
-    language: languageSchema.default('JavaScript'),
+    language: universalLanguageSchema.default('JavaScript'),
     code: z.string().min(1).max(50_000),
     defaultInput: z.string().max(10_000).default('[]'),
     isDraft: z.boolean().default(false),
@@ -70,7 +78,7 @@ export const updateSnippetSchema = z
     filename: z.string().trim().min(1).max(120).optional(),
     description: z.string().max(1000).optional(),
     visibility: z.enum(['private', 'unlisted', 'public']).optional(),
-    language: languageSchema.optional(),
+    language: universalLanguageSchema.optional(),
     code: z.string().min(1).max(50_000).optional(),
     defaultInput: z.string().max(10_000).optional(),
   })
@@ -79,8 +87,8 @@ export const updateSnippetSchema = z
 export const upsertDraftSnippetSchema = z
   .object({
     title: z.string().trim().min(1).max(140).default('Playground Draft'),
-    filename: z.string().trim().min(1).max(120).default('scratchpad.js'),
-    language: languageSchema.default('JavaScript'),
+    filename: z.string().trim().min(1).max(120).default('main.txt'),
+    language: universalLanguageSchema.default('JavaScript'),
     code: z.string().max(50_000),
     defaultInput: z.string().max(10_000).default('[]'),
   })

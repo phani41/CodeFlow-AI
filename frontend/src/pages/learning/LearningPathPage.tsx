@@ -7,7 +7,6 @@ import { Button } from '../../components/ui/Button';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
 import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
-import { STARTER_PROGRAMS } from '../../data/starterTemplates';
 import { useAppStore } from '../../store/useAppStore';
 
 export function LearningPathPage() {
@@ -175,19 +174,11 @@ export function LearningPathPage() {
                         <Link
                           to="/playground"
                           onClick={() => {
-                            const sample = STARTER_PROGRAMS.find((s) => s.id === ex.sampleId);
-                            if (sample) {
-                              setPlaygroundDraft(
-                                sample.code,
-                                sample.title,
-                                sample.filename,
-                                sample.defaultInput
-                              );
-                            }
+                            setPlaygroundDraft('', ex.title, `${ex.sampleId || ex.title}.js`, '');
                           }}
                           className="text-[11px] font-semibold text-[#635BDB] hover:underline"
                         >
-                          Code
+                          Playground
                         </Link>
                       )}
                     </div>

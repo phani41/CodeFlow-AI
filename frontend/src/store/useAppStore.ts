@@ -1,6 +1,5 @@
 import { create } from 'zustand';
 import { ApiError } from '../api';
-import { STARTER_PROGRAMS } from '../data/starterTemplates';
 import {
   assessmentApi,
   codingApi,
@@ -8,6 +7,7 @@ import {
   notificationApi,
   profileApi,
   tutorApi,
+  workspaceApi,
 } from '../services/apiService';
 import type {
   BackendExecutionTrace,
@@ -19,6 +19,7 @@ import type {
   NotificationItem,
   PredictionRecord,
   ProgressSummary,
+  RuntimeRegistryStatus,
   SavedSnippet,
   SessionHistoryItem,
   TestRunRecord,
@@ -26,6 +27,7 @@ import type {
   TutorConversation,
   UserProfile,
   UserSettings,
+  WorkspaceProject,
 } from '../types/domain';
 
 export type StoreResourceKey =
@@ -41,7 +43,8 @@ export type StoreResourceKey =
   | 'misconceptions'
   | 'tests'
   | 'conversations'
-  | 'resources';
+  | 'resources'
+  | 'workspaces';
 
 const NEUTRAL_PROFILE: UserProfile = {
   id: '',
@@ -100,6 +103,8 @@ interface AppState {
   playgroundTitle: string;
   playgroundFilename: string;
   playgroundInput: string;
+  workspaces: WorkspaceProject[];
+  runtimeRegistry: RuntimeRegistryStatus | null;
   loading: Partial<Record<StoreResourceKey, boolean>>;
   errors: Partial<Record<StoreResourceKey, string | null>>;
   toasts: ToastMessage[];
@@ -131,18 +136,22 @@ interface AppState {
 
   fetchTraces: () => Promise<BackendExecutionTrace[]>;
   fetchSnippets: () => Promise<void>;
+  fetchRuntimeRegistry: () => Promise<RuntimeRegistryStatus | null>;
+  fetchWorkspaces: () => Promise<WorkspaceProject[]>;
   loadDraftSnippet: () => Promise<void>;
   saveDraftSnippet: (input?: {
     code?: string;
     title?: string;
     filename?: string;
-    language?: LanguageOption;
+    language?: string;
     defaultInput?: string;
   }) => Promise<void>;
   createSavedSnippet: (input: {
     title: string;
     filename: string;
-    language: LanguageOption;
+    description?: string;
+    visibility?: 'private' | 'unlisted' | 'public';
+    language: string;
     code: string;
     defaultInput?: string;
   }) => Promise<SavedSnippet>;
@@ -197,10 +206,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   testRuns: [],
   conversations: [],
   resources: [],
-  playgroundDraft: STARTER_PROGRAMS[0].code,
-  playgroundTitle: STARTER_PROGRAMS[0].title,
-  playgroundFilename: STARTER_PROGRAMS[0].filename,
-  playgroundInput: STARTER_PROGRAMS[0].defaultInput,
+  playgroundDraft: '',
+  playgroundTitle: 'Untitled',
+  playgroundFilename: 'main.txt',
+  playgroundInput: '',
+  workspaces: [],
+  runtimeRegistry: null,
   loading: {},
   errors: {},
   toasts: [],
@@ -246,10 +257,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       testRuns: [],
       conversations: [],
       resources: [],
-      playgroundDraft: STARTER_PROGRAMS[0].code,
-      playgroundTitle: STARTER_PROGRAMS[0].title,
-      playgroundFilename: STARTER_PROGRAMS[0].filename,
-      playgroundInput: STARTER_PROGRAMS[0].defaultInput,
+      workspaces: [],
+      runtimeRegistry: null,
+      playgroundDraft: '',
+      playgroundTitle: 'Untitled',
+      playgroundFilename: 'main.txt',
+      playgroundInput: '',
       loading: {},
       errors: {},
     });
@@ -561,6 +574,41 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  fetchRuntimeRegistry: async () => {
+    try {
+      const registry = await workspaceApi.getRuntimes();
+      set({ runtimeRegistry: registry });
+      return registry;
+    } catch {
+      return null;
+    }
+  },
+
+  fetchWorkspaces: async () => {
+    set((state) => ({
+      loading: { ...state.loading, workspaces: true },
+      errors: { ...state.errors, workspaces: null },
+    }));
+    try {
+      const res = await workspaceApi.listProjects();
+      set((state) => ({
+        workspaces: res.items,
+        loading: { ...state.loading, workspaces: false },
+      }));
+      return res.items;
+    } catch (err) {
+      set((state) => ({
+        workspaces: [],
+        loading: { ...state.loading, workspaces: false },
+        errors: {
+          ...state.errors,
+          workspaces: toErrorMessage(err, 'Failed to load workspace projects.'),
+        },
+      }));
+      return [];
+    }
+  },
+
   loadDraftSnippet: async () => {
     try {
       const res = await codingApi.getDraftSnippet();
@@ -569,11 +617,11 @@ export const useAppStore = create<AppState>((set, get) => ({
           playgroundDraft: res.draft.code,
           playgroundTitle: res.draft.title,
           playgroundFilename: res.draft.filename,
-          playgroundInput: res.draft.defaultInput || '[]',
+          playgroundInput: res.draft.defaultInput || '',
         });
       }
     } catch {
-      // Keep starter buffer without mutating user data if draft has not been created yet
+      // Ignore if no draft exists yet
     }
   },
 

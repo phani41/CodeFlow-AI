@@ -3,6 +3,23 @@ import Editor, { type Monaco } from '@monaco-editor/react';
 import type { editor as MonacoEditor } from 'monaco-editor';
 import { cn } from '../../utils/cn';
 
+function resolveMonacoLanguage(lang: string): string {
+  const key = lang.trim().toLowerCase();
+  const map: Record<string, string> = {
+    js: 'javascript',
+    ts: 'typescript',
+    py: 'python',
+    'c++': 'cpp',
+    'c#': 'csharp',
+    cs: 'csharp',
+    bash: 'shell',
+    sh: 'shell',
+    yml: 'yaml',
+    md: 'markdown',
+  };
+  return map[key] ?? (key || 'plaintext');
+}
+
 interface CodeEditorProps {
   value: string;
   onChange?: (value: string) => void;
@@ -11,6 +28,7 @@ interface CodeEditorProps {
   readOnly?: boolean;
   themeMode?: 'dark' | 'midnight' | 'light';
   fontSize?: number;
+  wordWrap?: 'on' | 'off';
   activeLine?: number;
   prevLine?: number;
   nextLine?: number;
@@ -20,6 +38,10 @@ interface CodeEditorProps {
   filename?: string;
   headerRight?: React.ReactNode;
   className?: string;
+  onSaveShortcut?: () => void;
+  onRunShortcut?: () => void;
+  onSelectionChange?: (selectedText: string) => void;
+  onMountEditor?: (editor: MonacoEditor.IStandaloneCodeEditor, monaco: Monaco) => void;
 }
 
 export function CodeEditor({
@@ -30,6 +52,7 @@ export function CodeEditor({
   readOnly = false,
   themeMode = 'dark',
   fontSize = 14,
+  wordWrap = 'on',
   activeLine,
   prevLine,
   nextLine,
@@ -39,10 +62,18 @@ export function CodeEditor({
   filename,
   headerRight,
   className,
+  onSaveShortcut,
+  onRunShortcut,
+  onSelectionChange,
+  onMountEditor,
 }: CodeEditorProps) {
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<Monaco | null>(null);
   const decorationsRef = useRef<string[]>([]);
+  const saveShortcutRef = useRef(onSaveShortcut);
+  const runShortcutRef = useRef(onRunShortcut);
+  saveShortcutRef.current = onSaveShortcut;
+  runShortcutRef.current = onRunShortcut;
 
   const monacoThemeName =
     themeMode === 'light'
@@ -103,6 +134,12 @@ export function CodeEditor({
     applyDecorations();
   }, [activeLine, prevLine, nextLine, diffAddedLines, diffRemovedLines, errorLine, value]);
 
+  useEffect(() => {
+    if (monacoRef.current) {
+      monacoRef.current.editor.setTheme(monacoThemeName);
+    }
+  }, [monacoThemeName]);
+
   const handleMount = (editor: MonacoEditor.IStandaloneCodeEditor, monaco: Monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
@@ -133,6 +170,27 @@ export function CodeEditor({
     });
 
     monaco.editor.setTheme(monacoThemeName);
+
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      saveShortcutRef.current?.();
+    });
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+      runShortcutRef.current?.();
+    });
+
+    if (onSelectionChange) {
+      editor.onDidChangeCursorSelection(() => {
+        const model = editor.getModel();
+        const selection = editor.getSelection();
+        if (!model || !selection || selection.isEmpty()) {
+          onSelectionChange('');
+          return;
+        }
+        onSelectionChange(model.getValueInRange(selection));
+      });
+    }
+
+    onMountEditor?.(editor, monaco);
     applyDecorations();
   };
 
@@ -171,7 +229,7 @@ export function CodeEditor({
       <div style={{ height }} className="w-full min-w-0">
         <Editor
           height="100%"
-          language={language.toLowerCase()}
+          language={resolveMonacoLanguage(language)}
           theme={monacoThemeName}
           value={value}
           onChange={(next) => onChange?.(next ?? '')}
@@ -186,8 +244,13 @@ export function CodeEditor({
             automaticLayout: true,
             padding: { top: 14, bottom: 14 },
             tabSize: 2,
+            autoIndent: 'full',
+            matchBrackets: 'always',
             renderLineHighlight: 'line',
-            wordWrap: 'on',
+            wordWrap,
+            formatOnPaste: true,
+            suggestOnTriggerCharacters: true,
+            quickSuggestions: true,
           }}
         />
       </div>
