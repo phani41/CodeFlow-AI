@@ -9,8 +9,10 @@ const envSchema = z.object({
   FRONTEND_ORIGIN: z.string().default('http://localhost:5173'),
   AI_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
   AI_SERVICE_SECRET: z.string().default(''),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(150_000),
   EXECUTION_IMAGE: z.string().default('codeflow-runner:local'),
   EXECUTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(10_000).default(3000),
+  WORKSPACE_SECRET_KEY: z.string().optional().default(''),
   SUPABASE_URL: z.string().url().optional().or(z.literal('')),
   SUPABASE_ANON_KEY: z.string().optional().default(''),
   SUPABASE_SERVICE_ROLE_KEY: z.string().optional().default(''),
@@ -52,8 +54,14 @@ export function validateStartupConfig(): {
     if (/localhost|127\.0\.0\.1/.test(env.FRONTEND_ORIGIN)) {
       warnings.push('FRONTEND_ORIGIN still points to localhost in production.');
     }
+    if (/localhost|127\.0\.0\.1/.test(env.AI_SERVICE_URL)) {
+      warnings.push('AI_SERVICE_URL still points to localhost in production.');
+    }
     if (!env.AI_SERVICE_SECRET) {
       warnings.push('AI_SERVICE_SECRET should be configured when forwarding AI requests in production.');
+    }
+    if (!env.WORKSPACE_SECRET_KEY) {
+      warnings.push('WORKSPACE_SECRET_KEY should be configured in production for stable secret env encryption.');
     }
   }
   return {

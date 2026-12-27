@@ -332,8 +332,11 @@ export async function invokeAiAndPersist(
         payload,
         conversation: historyForAi,
       }),
+      signal: AbortSignal.timeout(env.AI_REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
+    const isTimeout =
+      err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError' || /timed?\s*out/i.test(err.message));
     const msg = err instanceof Error ? err.message : 'AI service unreachable';
     await supabase.from('ai_interactions').insert({
       user_id: profileId,
@@ -345,10 +348,20 @@ export async function invokeAiAndPersist(
       status: 'failed',
       error_message: msg.slice(0, 300),
     });
+    if (isTimeout) {
+      throw new AppError(504, 'ai_timeout', `AI request timed out after ${Math.round(env.AI_REQUEST_TIMEOUT_MS / 1000)}s.`);
+    }
     throw new AppError(502, 'ai_service', 'AI service request failed. Check that the AI service is running.');
   }
 
   if (!aiResponse.ok) {
+    const errBody = (await aiResponse.json().catch(() => null)) as { detail?: unknown; message?: string } | null;
+    const upstreamDetail =
+      typeof errBody?.detail === 'string'
+        ? errBody.detail
+        : typeof errBody?.message === 'string'
+        ? errBody.message
+        : `AI service returned HTTP ${aiResponse.status}`;
     await supabase.from('ai_interactions').insert({
       user_id: profileId,
       clerk_user_id: clerkUserId,
@@ -357,9 +370,21 @@ export async function invokeAiAndPersist(
       request_payload: payload as unknown as NonNullable<Json>,
       response_payload: {} as NonNullable<Json>,
       status: 'failed',
-      error_message: `AI service returned HTTP ${aiResponse.status}`,
+      error_message: upstreamDetail.slice(0, 300),
     });
-    throw new AppError(502, 'ai_service', 'AI service request failed. Check that the AI service is running.');
+    if (aiResponse.status === 400) {
+      throw new AppError(400, 'invalid_ai_task', upstreamDetail);
+    }
+    if (aiResponse.status === 401 || aiResponse.status === 403) {
+      throw new AppError(502, 'ai_auth_failed', 'AI service rejected credentials. Verify AI_SERVICE_SECRET matches.');
+    }
+    if (aiResponse.status === 504) {
+      throw new AppError(504, 'ai_timeout', upstreamDetail);
+    }
+    if (aiResponse.status === 503) {
+      throw new AppError(503, 'ai_model_unavailable', upstreamDetail);
+    }
+    throw new AppError(502, 'ai_service', upstreamDetail || 'AI service request failed. Check that the AI service is running.');
   }
 
   const result = (await aiResponse.json()) as Record<string, unknown>;

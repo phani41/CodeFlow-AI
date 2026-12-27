@@ -1060,4 +1060,87 @@ describe('Express Clerk + Supabase API suite', () => {
     };
     expect(['completed', 'runtime_error', 'unavailable']).toContain(execBody.status);
   });
+
+  it('proxies AI requests with x-service-key, persists metadata, and surfaces timeout/unavailable errors cleanly', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+
+    // Health distinguishes backend/AI service availability vs model availability
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'ok',
+          configValid: true,
+          llm: { provider: 'ollama', model: 'llama3.2:3b', modelAvailable: false, error: 'Model missing' },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    const healthRes = await request('/health?checkAi=true');
+    expect(healthRes.status).toBe(200);
+    expect(await healthRes.json()).toMatchObject({
+      status: 'ok',
+      aiServiceAvailable: true,
+      aiModelAvailable: false,
+      aiProvider: 'ollama',
+      aiModel: 'llama3.2:3b',
+      aiError: 'Model missing',
+    });
+
+    // Successful LangGraph + Ollama invocation through authenticated backend proxy
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      expect(headers['x-service-key']).toBe('test-secret');
+      return new Response(
+        JSON.stringify({
+          mode: 'llm',
+          model_used: 'llama3.2:3b',
+          explanation: 'Recursion decreases n until base case.',
+          confidence: 0.9,
+          agents_invoked: ['code_analysis'],
+          sources: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    });
+    const okRes = await request('/api/ai/code-analysis', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ code: 'def f(n): return n', language: 'Python' }),
+    });
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toMatchObject({ mode: 'llm', model_used: 'llama3.2:3b' });
+    expect(dbMock.aiInteractions[0]).toMatchObject({
+      status: 'completed',
+      ai_mode: 'llm',
+      model_used: 'llama3.2:3b',
+    });
+
+    // Propagates 503 when model is unavailable
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: 'Model llama3.2:3b unavailable' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    const unavailRes = await request('/api/ai/code-analysis', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ code: 'def f(n): return n', language: 'Python' }),
+    });
+    expect(unavailRes.status).toBe(503);
+    expect(await unavailRes.json()).toMatchObject({ error: { code: 'ai_model_unavailable' } });
+
+    // Propagates 504 on timeout
+    const timeoutErr = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    fetchMock.mockRejectedValueOnce(timeoutErr);
+    const timeoutRes = await request('/api/ai/code-analysis', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ code: 'def f(n): return n', language: 'Python' }),
+    });
+    expect(timeoutRes.status).toBe(504);
+    expect(await timeoutRes.json()).toMatchObject({ error: { code: 'ai_timeout' } });
+
+    fetchMock.mockRestore();
+  });
 });

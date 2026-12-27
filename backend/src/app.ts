@@ -49,14 +49,55 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.get('/health', async (req, res) => {
     const checkDb = req.query.checkDb === 'true';
+    const checkAi = req.query.checkAi === 'true';
     const dbCheck = checkDb ? await verifySupabaseConnection() : undefined;
+
+    let aiHealth:
+      | {
+          aiServiceAvailable: boolean;
+          aiModelAvailable: boolean | null;
+          aiProvider?: string;
+          aiModel?: string;
+          aiConfigValid?: boolean;
+          aiError?: string;
+        }
+      | undefined;
+
+    if (checkAi) {
+      try {
+        const upstream = await fetch(`${env.AI_SERVICE_URL.replace(/\/$/, '')}/health?checkModel=true`, {
+          signal: AbortSignal.timeout(3500),
+        });
+        const data = (await upstream.json().catch(() => null)) as {
+          configValid?: boolean;
+          llm?: { provider?: string; model?: string; modelAvailable?: boolean | null; error?: string };
+        } | null;
+        aiHealth = {
+          aiServiceAvailable: upstream.ok,
+          aiModelAvailable: typeof data?.llm?.modelAvailable === 'boolean' ? data.llm.modelAvailable : null,
+          aiProvider: data?.llm?.provider,
+          aiModel: data?.llm?.model,
+          aiConfigValid: data?.configValid,
+          ...(data?.llm?.error ? { aiError: data.llm.error } : {}),
+        };
+      } catch (err) {
+        aiHealth = {
+          aiServiceAvailable: false,
+          aiModelAvailable: false,
+          aiError: err instanceof Error ? err.message : 'AI service unreachable',
+        };
+      }
+    }
+
     return res.json({
       status: 'ok',
       auth: 'clerk',
       clerkConfigured: clerkServerConfigured(),
       database: 'supabase',
       supabaseConfigured: supabaseConfigured(),
+      aiConfigured: Boolean(env.AI_SERVICE_URL && env.AI_SERVICE_SECRET),
       ...(dbCheck ? { dbConnected: dbCheck.ok, ...(dbCheck.error ? { dbError: dbCheck.error } : {}) } : {}),
+      ...(aiHealth ? aiHealth : {}),
       execution: 'docker-container-required',
     });
   });
