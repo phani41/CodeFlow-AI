@@ -48,6 +48,14 @@ export function validateStartupConfig(): {
   if (!clerkServerConfigured()) {
     warnings.push('CLERK_SECRET_KEY is required to verify Clerk session JWTs on protected API routes.');
   }
+  if (env.NODE_ENV === 'production') {
+    if (/localhost|127\.0\.0\.1/.test(env.FRONTEND_ORIGIN)) {
+      warnings.push('FRONTEND_ORIGIN still points to localhost in production.');
+    }
+    if (!env.AI_SERVICE_SECRET) {
+      warnings.push('AI_SERVICE_SECRET should be configured when forwarding AI requests in production.');
+    }
+  }
   return {
     supabaseReady: supabaseConfigured(),
     clerkReady: clerkServerConfigured(),

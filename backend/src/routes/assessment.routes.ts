@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router } from 'express';
 import { getAuthContext } from '../middleware/clerkAuth.js';
 import { cursorPaginationSchema } from '../schemas/learning.schema.js';
 import {
@@ -7,7 +7,6 @@ import {
   createTestRunSchema,
   misconceptionsQuerySchema,
   updateMisconceptionStatusSchema,
-  uuidParamSchema,
 } from '../schemas/workspace.schema.js';
 import {
   createTestRun,
@@ -20,19 +19,14 @@ import {
   updateMisconceptionStatus,
   upsertMisconception,
 } from '../services/assessment.service.js';
-import type { AuthRequest } from '../types.js';
-
-const wrap =
-  (fn: (req: AuthRequest, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    Promise.resolve(fn(req as AuthRequest, res)).catch(next);
+import { parseUuidParam, wrapRoute } from '../utils/http.js';
 
 export function createAssessmentRouter(): Router {
   const router = Router();
 
   router.get(
     '/predictions',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const pagination = cursorPaginationSchema.parse(req.query);
       const page = await listPredictions(profileId, pagination);
@@ -42,7 +36,7 @@ export function createAssessmentRouter(): Router {
 
   router.post(
     '/predictions',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = createPredictionSchema.parse(req.body);
       const created = await submitPrediction(profileId, clerkUserId, body);
@@ -52,7 +46,7 @@ export function createAssessmentRouter(): Router {
 
   router.get(
     '/misconceptions',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const query = misconceptionsQuerySchema.parse(req.query);
       const page = await listMisconceptions(profileId, query);
@@ -62,7 +56,7 @@ export function createAssessmentRouter(): Router {
 
   router.post(
     '/misconceptions',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = createMisconceptionSchema.parse(req.body);
       const item = await upsertMisconception(profileId, clerkUserId, body);
@@ -72,28 +66,26 @@ export function createAssessmentRouter(): Router {
 
   router.patch(
     '/misconceptions/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
       const body = updateMisconceptionStatusSchema.parse(req.body);
-      const updated = await updateMisconceptionStatus(profileId, id, body.status);
+      const updated = await updateMisconceptionStatus(profileId, parseUuidParam(req), body.status);
       return res.json(updated);
     })
   );
 
   router.delete(
     '/misconceptions/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
-      await deleteMisconception(profileId, id);
+      await deleteMisconception(profileId, parseUuidParam(req));
       return res.status(204).send();
     })
   );
 
   router.get(
     '/tests',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const pagination = cursorPaginationSchema.parse(req.query);
       const page = await listTestRuns(profileId, pagination);
@@ -103,7 +95,7 @@ export function createAssessmentRouter(): Router {
 
   router.post(
     '/tests',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = createTestRunSchema.parse(req.body);
       const created = await createTestRun(profileId, clerkUserId, body);
@@ -113,10 +105,9 @@ export function createAssessmentRouter(): Router {
 
   router.delete(
     '/tests/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
-      await deleteTestRun(profileId, id);
+      await deleteTestRun(profileId, parseUuidParam(req));
       return res.status(204).send();
     })
   );

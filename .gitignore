@@ -1,9 +1,12 @@
 node_modules/
 frontend/dist/
 backend/dist/
+build/
 ai-service/.venv/
 ai-service/chroma_data/
 __pycache__/
+.pytest_cache/
+*.tsbuildinfo
 .env
 .env.local
 .env.*.local

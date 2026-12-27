@@ -260,6 +260,11 @@ export function SignupPage() {
     }
     if ((signUp.status as string) === 'complete') {
       await finalizeSignUp();
+      return;
+    }
+    if (signUp.missingFields.includes('phone_number')) {
+      await signUp.reset();
+      notify('Session refreshed — continue with Google or Email sign-up below.', 'info');
     }
   };
 

@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router } from 'express';
 import { getAuthContext } from '../middleware/clerkAuth.js';
 import { cursorPaginationSchema } from '../schemas/learning.schema.js';
 import {
@@ -8,7 +8,6 @@ import {
   sessionsQuerySchema,
   updateSnippetSchema,
   upsertDraftSnippetSchema,
-  uuidParamSchema,
 } from '../schemas/workspace.schema.js';
 import {
   createCodingSession,
@@ -25,19 +24,14 @@ import {
   updateSavedSnippet,
   upsertDraftSnippet,
 } from '../services/coding.service.js';
-import type { AuthRequest } from '../types.js';
-
-const wrap =
-  (fn: (req: AuthRequest, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    Promise.resolve(fn(req as AuthRequest, res)).catch(next);
+import { parseUuidParam, wrapRoute } from '../utils/http.js';
 
 export function createCodingRouter(): Router {
   const router = Router();
 
   router.get(
     '/sessions',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const query = sessionsQuerySchema.parse(req.query);
       const page = await listCodingSessions(profileId, query);
@@ -47,7 +41,7 @@ export function createCodingRouter(): Router {
 
   router.post(
     '/sessions',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = createSessionSchema.parse(req.body);
       const created = await createCodingSession(profileId, clerkUserId, body);
@@ -57,27 +51,25 @@ export function createCodingRouter(): Router {
 
   router.get(
     '/sessions/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
-      const session = await getCodingSessionById(profileId, id);
+      const session = await getCodingSessionById(profileId, parseUuidParam(req));
       return res.json(session);
     })
   );
 
   router.delete(
     '/sessions/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
-      await deleteCodingSession(profileId, id);
+      await deleteCodingSession(profileId, parseUuidParam(req));
       return res.status(204).send();
     })
   );
 
   router.post(
     '/execute',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = executeCodeSchema.parse(req.body);
       const result = await executeAndPersistCode(profileId, clerkUserId, body);
@@ -87,7 +79,7 @@ export function createCodingRouter(): Router {
 
   router.get(
     '/traces',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const pagination = cursorPaginationSchema.parse(req.query);
       const page = await listExecutionTraces(profileId, pagination);
@@ -97,17 +89,16 @@ export function createCodingRouter(): Router {
 
   router.get(
     '/traces/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
-      const trace = await getExecutionTraceById(profileId, id);
+      const trace = await getExecutionTraceById(profileId, parseUuidParam(req));
       return res.json(trace);
     })
   );
 
   router.get(
     '/snippets',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const pagination = cursorPaginationSchema.parse(req.query);
       const page = await listSavedSnippets(profileId, pagination);
@@ -117,7 +108,7 @@ export function createCodingRouter(): Router {
 
   router.get(
     '/snippets/draft',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const draft = await getDraftSnippet(profileId);
       return res.json({ draft });
@@ -126,7 +117,7 @@ export function createCodingRouter(): Router {
 
   router.put(
     '/snippets/draft',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = upsertDraftSnippetSchema.parse(req.body);
       const draft = await upsertDraftSnippet(profileId, clerkUserId, body);
@@ -136,7 +127,7 @@ export function createCodingRouter(): Router {
 
   router.post(
     '/snippets',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = createSnippetSchema.parse(req.body);
       const snippet = await createSavedSnippet(profileId, clerkUserId, body);
@@ -146,21 +137,19 @@ export function createCodingRouter(): Router {
 
   router.patch(
     '/snippets/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
       const body = updateSnippetSchema.parse(req.body);
-      const updated = await updateSavedSnippet(profileId, id, body);
+      const updated = await updateSavedSnippet(profileId, parseUuidParam(req), body);
       return res.json(updated);
     })
   );
 
   router.delete(
     '/snippets/:id',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
-      const id = uuidParamSchema.parse(Array.isArray(req.params.id) ? req.params.id[0] : req.params.id);
-      await deleteSavedSnippet(profileId, id);
+      await deleteSavedSnippet(profileId, parseUuidParam(req));
       return res.status(204).send();
     })
   );

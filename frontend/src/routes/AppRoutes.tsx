@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ClerkFailed, useAuth } from '@clerk/react';
 import { AppShell } from '../components/layout/AppShell';
@@ -7,22 +7,65 @@ import { LoginPage } from '../pages/public/LoginPage';
 import { SignupPage } from '../pages/public/SignupPage';
 import { ForgotPasswordPage } from '../pages/public/ForgotPasswordPage';
 import { SSOCallbackPage } from '../pages/public/SSOCallbackPage';
-import { OnboardingPage } from '../pages/public/OnboardingPage';
-import { DashboardPage } from '../pages/workspace/DashboardPage';
-import { PlaygroundPage } from '../pages/workspace/PlaygroundPage';
-import { VisualizerPage } from '../pages/workspace/VisualizerPage';
-import { PredictPage } from '../pages/workspace/PredictPage';
-import { SimulatorPage } from '../pages/workspace/SimulatorPage';
-import { BugReplayPage } from '../pages/workspace/BugReplayPage';
-import { TutorPage } from '../pages/learning/TutorPage';
-import { MisconceptionsPage } from '../pages/learning/MisconceptionsPage';
-import { TestGeneratorPage } from '../pages/learning/TestGeneratorPage';
-import { LearningPathPage } from '../pages/learning/LearningPathPage';
-import { KnowledgeBasePage } from '../pages/learning/KnowledgeBasePage';
-import { HistoryPage } from '../pages/learning/HistoryPage';
-import { AnalyticsPage } from '../pages/learning/AnalyticsPage';
-import { ProfilePage } from '../pages/account/ProfilePage';
-import { SettingsPage } from '../pages/account/SettingsPage';
+
+// Lazy-load authenticated routes so Monaco Editor, Recharts, and XYFlow split out of the initial public bundle
+const OnboardingPage = lazy(() =>
+  import('../pages/public/OnboardingPage').then((m) => ({ default: m.OnboardingPage }))
+);
+const DashboardPage = lazy(() =>
+  import('../pages/workspace/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const PlaygroundPage = lazy(() =>
+  import('../pages/workspace/PlaygroundPage').then((m) => ({ default: m.PlaygroundPage }))
+);
+const VisualizerPage = lazy(() =>
+  import('../pages/workspace/VisualizerPage').then((m) => ({ default: m.VisualizerPage }))
+);
+const PredictPage = lazy(() =>
+  import('../pages/workspace/PredictPage').then((m) => ({ default: m.PredictPage }))
+);
+const SimulatorPage = lazy(() =>
+  import('../pages/workspace/SimulatorPage').then((m) => ({ default: m.SimulatorPage }))
+);
+const BugReplayPage = lazy(() =>
+  import('../pages/workspace/BugReplayPage').then((m) => ({ default: m.BugReplayPage }))
+);
+const TutorPage = lazy(() =>
+  import('../pages/learning/TutorPage').then((m) => ({ default: m.TutorPage }))
+);
+const MisconceptionsPage = lazy(() =>
+  import('../pages/learning/MisconceptionsPage').then((m) => ({ default: m.MisconceptionsPage }))
+);
+const TestGeneratorPage = lazy(() =>
+  import('../pages/learning/TestGeneratorPage').then((m) => ({ default: m.TestGeneratorPage }))
+);
+const LearningPathPage = lazy(() =>
+  import('../pages/learning/LearningPathPage').then((m) => ({ default: m.LearningPathPage }))
+);
+const KnowledgeBasePage = lazy(() =>
+  import('../pages/learning/KnowledgeBasePage').then((m) => ({ default: m.KnowledgeBasePage }))
+);
+const HistoryPage = lazy(() =>
+  import('../pages/learning/HistoryPage').then((m) => ({ default: m.HistoryPage }))
+);
+const AnalyticsPage = lazy(() =>
+  import('../pages/learning/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage }))
+);
+const ProfilePage = lazy(() =>
+  import('../pages/account/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const SettingsPage = lazy(() =>
+  import('../pages/account/SettingsPage').then((m) => ({ default: m.SettingsPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-[260px] flex-col items-center justify-center gap-2.5 text-[#64748B]">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E5E7EB] border-t-[#635BDB]" />
+      <span className="text-xs font-medium">Loading workspace…</span>
+    </div>
+  );
+}
 
 function AuthGate({ children }: { children: ReactNode }) {
   const { isLoaded, isSignedIn } = useAuth();
@@ -46,7 +89,7 @@ function AuthGate({ children }: { children: ReactNode }) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
-  return <>{children}</>;
+  return <Suspense fallback={<RouteLoadingFallback />}>{children}</Suspense>;
 }
 
 export function AppRoutes() {

@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import { Router } from 'express';
 import { getAuthContext } from '../middleware/clerkAuth.js';
 import { updateProfileSchema, updateSettingsSchema } from '../schemas/profile.schema.js';
 import {
@@ -7,19 +7,14 @@ import {
   updateProfileById,
   updateUserSettings,
 } from '../services/profile.service.js';
-import type { AuthRequest } from '../types.js';
-
-const wrap =
-  (fn: (req: AuthRequest, res: Response) => Promise<unknown>) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    Promise.resolve(fn(req as AuthRequest, res)).catch(next);
+import { wrapRoute } from '../utils/http.js';
 
 export function createProfileRouter(): Router {
   const router = Router();
 
   router.get(
     '/auth/verify',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const ctx = getAuthContext(req);
       return res.json({
         verified: true,
@@ -32,14 +27,14 @@ export function createProfileRouter(): Router {
 
   router.get(
     '/profile',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId } = getAuthContext(req);
       const profile = await getProfileById(profileId);
       return res.json(profile);
     })
   );
 
-  const handleProfileUpdate = wrap(async (req, res) => {
+  const handleProfileUpdate = wrapRoute(async (req, res) => {
     const { profileId } = getAuthContext(req);
     const parsed = updateProfileSchema.parse(req.body);
     const updated = await updateProfileById(profileId, parsed);
@@ -51,14 +46,14 @@ export function createProfileRouter(): Router {
 
   router.get(
     '/settings',
-    wrap(async (req, res) => {
+    wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const settings = await getUserSettings(profileId, clerkUserId);
       return res.json(settings);
     })
   );
 
-  const handleSettingsUpdate = wrap(async (req, res) => {
+  const handleSettingsUpdate = wrapRoute(async (req, res) => {
     const { profileId, clerkUserId } = getAuthContext(req);
     const parsed = updateSettingsSchema.parse(req.body);
     const updated = await updateUserSettings(profileId, clerkUserId, parsed);

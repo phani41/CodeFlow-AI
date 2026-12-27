@@ -14,10 +14,6 @@ export class AppError extends Error {
   }
 }
 
-export function httpError(status: number, code: string, message: string, details?: unknown): AppError {
-  return new AppError(status, code, message, details);
-}
-
 interface PostgresLikeError {
   code?: string;
   message?: string;

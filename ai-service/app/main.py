@@ -9,7 +9,11 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
 from .graph import invoke
 
 app = FastAPI(title="CodeFlow AI Agent Service", version="1.0.0", description="LangGraph routed learning agents and Chroma retrieval")
-origins = os.getenv("AI_SERVICE_CORS_ORIGINS", "http://localhost:4000").split(",")
+origins = [
+    origin.strip()
+    for origin in os.getenv("AI_SERVICE_CORS_ORIGINS", "http://localhost:4000").split(",")
+    if origin.strip()
+]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False, allow_methods=["POST", "GET"], allow_headers=["content-type", "x-service-key"])
 
 class InvokeRequest(BaseModel):

@@ -71,12 +71,10 @@ export function Sidebar() {
   const mobileOpen = useAppStore((s) => s.mobileNavOpen);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const setMobileOpen = useAppStore((s) => s.setMobileNavOpen);
-  const logout = useAppStore((s) => s.logout);
   const notify = useAppStore((s) => s.notify);
 
   const handleLogout = async () => {
     setMobileOpen(false);
-    logout();
     await signOut(() => navigate('/', { replace: true }));
     notify('Signed out of CodeFlow AI.', 'info');
   };

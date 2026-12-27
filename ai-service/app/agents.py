@@ -1,3 +1,4 @@
+from functools import lru_cache
 import json
 import os
 from typing import Any
@@ -6,12 +7,20 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from .prompts import SYSTEM_PROMPTS
 from .schemas import AgentOutput
 
+@lru_cache(maxsize=2)
+def _cached_chat_model(api_key: str, model_name: str, base_url: str | None):
+    from langchain_openai import ChatOpenAI
+    return ChatOpenAI(model=model_name, temperature=0.2, api_key=api_key, base_url=base_url)
+
 def _model():
     key = os.getenv("OPENAI_API_KEY")
     if not key:
         return None
-    from langchain_openai import ChatOpenAI
-    return ChatOpenAI(model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), temperature=0.2, api_key=key, base_url=os.getenv("OPENAI_BASE_URL") or None)
+    return _cached_chat_model(
+        key,
+        os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        os.getenv("OPENAI_BASE_URL") or None,
+    )
 
 def _context_text(context: list[dict[str, str]]) -> str:
     return "\n".join(f"[{item['source']}] {item['text']}" for item in context)

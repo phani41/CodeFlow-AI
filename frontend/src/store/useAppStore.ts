@@ -24,7 +24,6 @@ import type {
 } from '../types/domain';
 
 interface AppState {
-  isAuthenticated: boolean;
   sidebarCollapsed: boolean;
   mobileNavOpen: boolean;
   profile: UserProfile;
@@ -39,8 +38,6 @@ interface AppState {
   learningTopics: LearningTopic[];
   toasts: ToastMessage[];
 
-  login: (profile?: Partial<UserProfile>) => void;
-  logout: () => void;
   updateProfile: (patch: Partial<UserProfile>) => void;
   updateSettings: (patch: Partial<UserSettings>) => void;
   toggleSidebar: () => void;
@@ -77,7 +74,6 @@ function savePersisted(state: AppState) {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        isAuthenticated: state.isAuthenticated,
         profile: state.profile,
         settings: state.settings,
         notifications: state.notifications,
@@ -96,7 +92,6 @@ function savePersisted(state: AppState) {
 const saved = typeof window !== 'undefined' ? loadPersisted() : null;
 
 export const useAppStore = create<AppState>((set, get) => ({
-  isAuthenticated: saved?.isAuthenticated ?? false,
   sidebarCollapsed: false,
   mobileNavOpen: false,
   profile: saved?.profile ?? DEMO_USER_PROFILE,
@@ -110,26 +105,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   misconceptions: saved?.misconceptions ?? INITIAL_MISCONCEPTIONS,
   learningTopics: saved?.learningTopics ?? INITIAL_LEARNING_TOPICS,
   toasts: [],
-
-  login: (patch) => {
-    set((state) => {
-      const next = {
-        ...state,
-        isAuthenticated: true,
-        profile: { ...state.profile, ...patch },
-      };
-      savePersisted(next);
-      return next;
-    });
-  },
-
-  logout: () => {
-    set((state) => {
-      const next = { ...state, isAuthenticated: false, mobileNavOpen: false };
-      savePersisted(next);
-      return next;
-    });
-  },
 
   updateProfile: (patch) => {
     set((state) => {
@@ -307,7 +282,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       // ignore
     }
     set({
-      isAuthenticated: true,
       profile: DEMO_USER_PROFILE,
       settings: DEFAULT_USER_SETTINGS,
       notifications: INITIAL_NOTIFICATIONS,

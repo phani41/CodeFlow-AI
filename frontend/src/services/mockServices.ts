@@ -9,10 +9,8 @@ import type {
   SessionHistoryItem,
   TestSuitePreset,
   TutorMessage,
-  UserProfile,
   WhatIfScenario,
 } from '../types/domain';
-import { DEMO_USER_PROFILE } from '../data/mockAuth';
 import { SAMPLE_PROGRAMS } from '../data/mockPlayground';
 import { EXECUTION_TRACES } from '../data/mockTraces';
 import { PREDICTION_CHALLENGES } from '../data/mockPredictions';
@@ -27,34 +25,9 @@ import { INITIAL_SESSION_HISTORY } from '../data/mockHistory';
 import { simulateDemoExecution, type DemoExecutionOutcome } from '../utils/simulationHelpers';
 
 /**
- * Clean service abstractions ready to swap with real backend REST / AI endpoints
- * in the next development phase.
+ * Frontend workspace and AI-learning demonstration adapters.
+ * Authenticated API requests and Clerk token injection live in `src/api.ts`.
  */
-
-export const authService = {
-  async loginDemo(email: string): Promise<UserProfile> {
-    return {
-      ...DEMO_USER_PROFILE,
-      email: email || DEMO_USER_PROFILE.email,
-    };
-  },
-  async signupDemo(name: string, email: string): Promise<UserProfile> {
-    const initials = name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part[0]?.toUpperCase() || '')
-      .join('');
-    return {
-      ...DEMO_USER_PROFILE,
-      name: name.trim() || 'Student Learner',
-      email: email.trim(),
-      avatarInitials: initials || 'SL',
-      onboardingComplete: false,
-      joinedAt: new Date().toISOString(),
-    };
-  },
-};
 
 export const workspaceService = {
   getSamples(): SampleProgram[] {

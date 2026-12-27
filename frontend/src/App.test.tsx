@@ -419,7 +419,7 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
     expect(screen.getByLabelText(/Account email/i)).toBeInTheDocument();
   });
 
-  it('grants Google OAuth / authenticated users dashboard and profile access without a phone number', () => {
+  it('grants Google OAuth / authenticated users dashboard and profile access without a phone number', async () => {
     authState.isSignedIn = true;
     authState.primaryPhoneNumber = null;
 
@@ -429,11 +429,11 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/Total Coding Sessions/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Total Coding Sessions/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clerk UserButton' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /^Profile$/i }));
-    expect(screen.getByRole('heading', { name: /^Profile$/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Profile$/i })).toBeInTheDocument();
     expect(screen.getByDisplayValue('arjun.verma@university.edu')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
