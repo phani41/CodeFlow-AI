@@ -111,7 +111,7 @@ const FAQS = [
   },
   {
     q: 'How does authentication work in CodeFlow AI?',
-    a: 'Student sign-up, login, verification, Google OAuth, and session protection are handled by Clerk, while the coding workspace, visualization traces, and analytics run seamlessly in frontend demo mode.',
+    a: 'Student sign-up, login, verification, Google OAuth, and session protection are handled by Clerk, while coding sessions, execution traces, learning progress, and analytics are stored in Supabase PostgreSQL via authenticated Express and FastAPI/LangGraph APIs.',
   },
   {
     q: 'Can I explore the workspace after signing in?',

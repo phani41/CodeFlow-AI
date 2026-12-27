@@ -536,6 +536,7 @@ describe('Express Clerk + Supabase API suite', () => {
   const authVerifierMock = vi.fn(async (req: { header: (h: string) => string | undefined }) => {
     const token = req.header('authorization')?.slice(7);
     if (token === 'valid_alice') return { authenticated: true, userId: 'user_alice', sessionId: 'sess_alice' };
+    if (token === 'valid_bob') return { authenticated: true, userId: 'user_bob', sessionId: 'sess_bob' };
     if (token === 'expired') return { authenticated: false, userId: null, reason: 'token-expired' };
     return { authenticated: false, userId: null, reason: 'token-invalid' };
   });
@@ -802,6 +803,26 @@ describe('Express Clerk + Supabase API suite', () => {
     });
     expect(updated.status).toBe(200);
     expect(dbMock.profiles.get('user_hook_1')).toMatchObject({ name: 'Neha Sharma' });
+
+    const emptyProgressRes = await request('/api/progress', {
+      headers: { authorization: 'Bearer valid_bob' },
+    });
+    expect(emptyProgressRes.status).toBe(200);
+    expect(await emptyProgressRes.json()).toMatchObject({
+      totalSessions: 0,
+      completedExercises: 0,
+      totalPredictions: 0,
+      predictionAccuracy: 0,
+      activeMisconceptions: 0,
+      streakDays: 0,
+      weeklyActivity: [],
+      monthlyActivity: [],
+      accuracyTrend: [],
+      topicMastery: [],
+      mistakeTrend: [],
+      strongConcepts: [],
+      improvementConcepts: [],
+    });
 
     const deleted = await request('/api/webhooks/clerk', {
       method: 'POST',

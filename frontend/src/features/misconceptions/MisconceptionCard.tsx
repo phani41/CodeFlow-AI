@@ -40,22 +40,30 @@ export function MisconceptionCard({ item, onStatusChange }: MisconceptionCardPro
               className="rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] p-3 text-xs"
             >
               <div className="flex items-center justify-between font-semibold text-[#172033]">
-                <span>Attempt: {ev.attemptTitle}</span>
+                <span>Attempt: {ev.attemptTitle || 'Recorded attempt'}</span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
                   <Repeat className="h-3 w-3" /> {item.frequency}× observed
                 </span>
               </div>
-              <pre className="mt-2 overflow-x-auto rounded-lg bg-[#111827] p-2.5 font-mono text-[11px] text-slate-200">
-                {ev.codeSnippet}
-              </pre>
-              <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
-                <p className="text-[11px] text-amber-700">
-                  <strong>Expected:</strong> {ev.studentExpectation}
-                </p>
-                <p className="text-[11px] text-[#16A37A]">
-                  <strong>Actual:</strong> {ev.actualBehavior}
-                </p>
-              </div>
+              {ev.codeSnippet && (
+                <pre className="mt-2 overflow-x-auto rounded-lg bg-[#111827] p-2.5 font-mono text-[11px] text-slate-200">
+                  {ev.codeSnippet}
+                </pre>
+              )}
+              {(ev.studentExpectation || ev.actualBehavior) && (
+                <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                  {ev.studentExpectation && (
+                    <p className="text-[11px] text-amber-700">
+                      <strong>Expected:</strong> {ev.studentExpectation}
+                    </p>
+                  )}
+                  {ev.actualBehavior && (
+                    <p className="text-[11px] text-[#16A37A]">
+                      <strong>Actual:</strong> {ev.actualBehavior}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useUser } from '@clerk/react';
-import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Sparkles } from 'lucide-react';
 import { BrandLogo } from '../../components/ui/BrandLogo';
 import { Button } from '../../components/ui/Button';
-import { ONBOARDING_GOALS, ONBOARDING_TOPICS } from '../../data/mockAuth';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
+import { ONBOARDING_GOALS, ONBOARDING_TOPICS } from '../../data/starterTemplates';
 import { useAppStore } from '../../store/useAppStore';
 import type { ExperienceLevel, LanguageOption } from '../../types/domain';
 import { cn } from '../../utils/cn';
@@ -13,38 +14,66 @@ export function OnboardingPage() {
   const navigate = useNavigate();
   const { user } = useUser();
   const profile = useAppStore((s) => s.profile);
-  const updateProfile = useAppStore((s) => s.updateProfile);
+  const saveProfile = useAppStore((s) => s.saveProfile);
   const notify = useAppStore((s) => s.notify);
 
   const [step, setStep] = useState(1);
-  const [name, setName] = useState(profile.name);
+  const [name, setName] = useState(profile.name === 'Student' ? '' : profile.name);
   const [experience, setExperience] = useState<ExperienceLevel>(profile.experience);
   const [language, setLanguage] = useState<LanguageOption>(profile.preferredLanguage);
   const [goals, setGoals] = useState<string[]>(profile.learningGoals);
   const [topics, setTopics] = useState<string[]>(profile.topicsOfInterest);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user?.fullName) {
-      setName(user.fullName);
+    const seeded = user?.fullName?.trim() || (profile.id ? profile.name : '');
+    if (seeded && !name) {
+      setName(seeded);
     }
-  }, [user?.fullName]);
+    if (profile.id) {
+      setExperience(profile.experience);
+      setLanguage(profile.preferredLanguage);
+      if (profile.learningGoals.length > 0) setGoals(profile.learningGoals);
+      if (profile.topicsOfInterest.length > 0) setTopics(profile.topicsOfInterest);
+    }
+  }, [
+    user?.fullName,
+    profile.id,
+    profile.name,
+    profile.experience,
+    profile.preferredLanguage,
+    profile.learningGoals,
+    profile.topicsOfInterest,
+    name,
+  ]);
 
   const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
     setter(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
   };
 
-  const finishOnboarding = () => {
-    const cleanName = name.trim() || user?.fullName || 'Student';
-    updateProfile({
-      name: cleanName,
-      experience,
-      preferredLanguage: language,
-      learningGoals: goals.length ? goals : [ONBOARDING_GOALS[0]],
-      topicsOfInterest: topics.length ? topics : ['Loops', 'Functions'],
-      onboardingComplete: true,
-    });
-    notify('Workspace personalized for your learning goals!');
-    navigate('/dashboard', { replace: true });
+  const finishOnboarding = async () => {
+    const cleanName = name.trim() || user?.fullName?.trim() || 'Student';
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await saveProfile({
+        name: cleanName,
+        experience,
+        preferredLanguage: language,
+        learningGoals: goals.length ? goals : [ONBOARDING_GOALS[0]],
+        topicsOfInterest: topics.length ? topics : ['Loops', 'Functions'],
+        onboardingComplete: true,
+      });
+      notify('Workspace personalized and saved to your account.');
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save onboarding preferences.';
+      setSaveError(msg);
+      notify(msg, 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -71,6 +100,12 @@ export function OnboardingPage() {
           ))}
         </div>
 
+        {saveError && (
+          <div className="mb-5">
+            <ApiErrorBanner title="Failed to save onboarding setup" message={saveError} />
+          </div>
+        )}
+
         {step === 1 && (
           <div className="space-y-5">
             <div>
@@ -94,7 +129,7 @@ export function OnboardingPage() {
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Arjun Verma"
+                placeholder="Enter your full name"
                 className="mt-1.5 h-10 w-full rounded-[10px] border border-[#E5E7EB] px-3 text-sm outline-none focus:border-[#635BDB]"
               />
             </div>
@@ -139,7 +174,7 @@ export function OnboardingPage() {
                 Choose your language & learning goals
               </h1>
               <p className="mt-1 text-sm text-[#64748B]">
-                JavaScript is active in the Playground; Python and TypeScript are prepared as language options.
+                JavaScript execution runs inside the restricted CodeFlow sandbox container.
               </p>
             </div>
 
@@ -203,7 +238,7 @@ export function OnboardingPage() {
                 Select the concepts you want to focus on
               </h1>
               <p className="mt-1 text-sm text-[#64748B]">
-                Your selections highlight recommended tracks on the Dashboard and Learning Path.
+                Your selections are stored in your Supabase profile and tailor learning recommendations.
               </p>
             </div>
 
@@ -241,7 +276,7 @@ export function OnboardingPage() {
 
         <div className="mt-8 flex items-center justify-between border-t border-[#E5E7EB] pt-5">
           {step > 1 ? (
-            <Button variant="outline" onClick={() => setStep((s) => s - 1)}>
+            <Button variant="outline" onClick={() => setStep((s) => s - 1)} disabled={saving}>
               <ArrowLeft className="h-4 w-4" /> Previous
             </Button>
           ) : (
@@ -255,8 +290,10 @@ export function OnboardingPage() {
               Continue <ArrowRight className="h-4 w-4" />
             </Button>
           ) : (
-            <Button onClick={finishOnboarding}>
-              Enter Workspace <ArrowRight className="h-4 w-4" />
+            <Button onClick={finishOnboarding} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {saving ? 'Saving…' : 'Enter Workspace'}
+              {!saving && <ArrowRight className="h-4 w-4" />}
             </Button>
           )}
         </div>

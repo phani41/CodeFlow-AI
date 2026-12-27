@@ -42,9 +42,9 @@ import type { ProfileDto } from '../services/profile.service.js';
 const mockProfile: ProfileDto = {
   id: '11111111-1111-4111-8111-111111111111',
   clerkUserId: 'user_clerk_abc',
-  name: 'Arjun Verma',
-  email: 'arjun@university.edu',
-  avatarInitials: 'AV',
+  name: 'Test Student',
+  email: 'student@example.com',
+  avatarInitials: 'TS',
   avatarUrl: null,
   bio: '',
   experience: 'Intermediate',

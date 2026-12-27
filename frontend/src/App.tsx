@@ -7,9 +7,12 @@ import { AppRoutes } from './routes/AppRoutes';
 import { useAppStore } from './store/useAppStore';
 
 function ClerkProfileSync() {
-  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const { user } = useUser();
-  const updateProfile = useAppStore((s) => s.updateProfile);
+  const hydratedClerkId = useAppStore((s) => s.hydratedClerkId);
+  const setClerkSeedIdentity = useAppStore((s) => s.setClerkSeedIdentity);
+  const hydrateCoreWorkspace = useAppStore((s) => s.hydrateCoreWorkspace);
+  const resetSessionData = useAppStore((s) => s.resetSessionData);
 
   useEffect(() => {
     registerClerkTokenGetter(() => getToken());
@@ -17,19 +20,40 @@ function ClerkProfileSync() {
   }, [getToken]);
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn || !user) return;
+    if (!isLoaded) return;
+
+    if (!isSignedIn || !userId) {
+      if (hydratedClerkId !== null) {
+        resetSessionData();
+      }
+      return;
+    }
+
+    if (hydratedClerkId === userId) return;
+
     const fullName =
-      user.fullName?.trim() ||
-      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
-      user.username ||
+      user?.fullName?.trim() ||
+      [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim() ||
+      user?.username ||
       'Student';
-    const email = user.primaryEmailAddress?.emailAddress || '';
-    updateProfile({
-      id: user.id,
-      name: fullName,
-      email,
-    });
-  }, [isLoaded, isSignedIn, user, updateProfile]);
+    const email = user?.primaryEmailAddress?.emailAddress || '';
+    const avatarUrl = user?.imageUrl || null;
+
+    if (hydratedClerkId && hydratedClerkId !== userId) {
+      resetSessionData();
+    }
+    setClerkSeedIdentity(userId, { name: fullName, email, avatarUrl });
+    void hydrateCoreWorkspace();
+  }, [
+    isLoaded,
+    isSignedIn,
+    userId,
+    user,
+    hydratedClerkId,
+    setClerkSeedIdentity,
+    hydrateCoreWorkspace,
+    resetSessionData,
+  ]);
 
   return null;
 }

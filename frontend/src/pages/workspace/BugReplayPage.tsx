@@ -1,81 +1,177 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, Bug, CheckCircle2, Sparkles, XCircle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Bug, CheckCircle2, Loader2, Play, Sparkles } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { ExecutionControls } from '../../components/editor/ExecutionControls';
-import { workspaceService } from '../../services/mockServices';
+import { VariableInspector } from '../../components/editor/VariableInspector';
+import { BUG_REPLAY_TEMPLATES } from '../../data/starterTemplates';
+import { codingApi, tutorApi } from '../../services/apiService';
+import { useAppStore } from '../../store/useAppStore';
+import type { BugReplayTemplate, TraceStep } from '../../types/domain';
 import { computeChangedLines } from '../../utils/format';
+import { normalizeBackendTrace } from '../../utils/traceMapper';
+
+interface ReplayRunState {
+  buggySteps: TraceStep[];
+  fixedSteps: TraceStep[];
+  incorrectOutput: string;
+  correctedOutput: string;
+  incorrectError?: string;
+  correctedError?: string;
+  aiExplanation?: string;
+  aiError?: string;
+}
 
 export function BugReplayPage() {
-  const scenarios = workspaceService.getBugReplayScenarios();
-  const [scenarioId, setScenarioId] = useState(scenarios[0].id);
-  const scenario = scenarios.find((s) => s.id === scenarioId) || scenarios[0];
+  const settings = useAppStore((s) => s.settings);
+  const notify = useAppStore((s) => s.notify);
+  const fetchProgress = useAppStore((s) => s.fetchProgress);
 
-  const maxSteps = Math.max(scenario.buggySteps.length, scenario.fixedSteps.length);
+  const [scenario, setScenario] = useState<BugReplayTemplate>(BUG_REPLAY_TEMPLATES[0]);
+  const [incorrectCode, setIncorrectCode] = useState(BUG_REPLAY_TEMPLATES[0].incorrectCode);
+  const [correctedCode, setCorrectedCode] = useState(BUG_REPLAY_TEMPLATES[0].correctedCode);
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [replayState, setReplayState] = useState<ReplayRunState | null>(null);
+
   const [stepIndex, setStepIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [speedMs, setSpeedMs] = useState(950);
-  const [viewMode, setViewMode] = useState<'replay' | 'diff'>('replay');
+  const [speedMs, setSpeedMs] = useState(settings.defaultReplaySpeed);
+
+  const diff = useMemo(
+    () => computeChangedLines(incorrectCode, correctedCode),
+    [incorrectCode, correctedCode]
+  );
+
+  const maxSteps = replayState
+    ? Math.max(replayState.buggySteps.length, replayState.fixedSteps.length, 1)
+    : 0;
+
+  const buggyStep = replayState
+    ? replayState.buggySteps[Math.min(stepIndex, Math.max(replayState.buggySteps.length - 1, 0))]
+    : undefined;
+  const fixedStep = replayState
+    ? replayState.fixedSteps[Math.min(stepIndex, Math.max(replayState.fixedSteps.length - 1, 0))]
+    : undefined;
 
   useEffect(() => {
+    if (!playing || !replayState) return;
+    if (stepIndex >= maxSteps - 1) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setStepIndex((s) => Math.min(s + 1, maxSteps - 1));
+    }, speedMs);
+    return () => window.clearTimeout(timer);
+  }, [playing, replayState, stepIndex, maxSteps, speedMs]);
+
+  const selectScenario = (next: BugReplayTemplate) => {
+    setScenario(next);
+    setIncorrectCode(next.incorrectCode);
+    setCorrectedCode(next.correctedCode);
+    setReplayState(null);
+    setRunError(null);
     setStepIndex(0);
     setPlaying(false);
-  }, [scenario.id]);
+  };
 
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => {
-      setStepIndex((prev) => {
-        if (prev + 1 >= maxSteps) {
-          setPlaying(false);
-          return prev;
-        }
-        return prev + 1;
+  const handleRunReplay = async () => {
+    setRunning(true);
+    setRunError(null);
+    setPlaying(false);
+    setStepIndex(0);
+    try {
+      const [buggyRes, fixedRes] = await Promise.all([
+        codingApi.executeCode({
+          code: incorrectCode,
+          title: `${scenario.title} (Buggy)`,
+          kind: 'Bug Replay',
+          language: 'JavaScript',
+        }),
+        codingApi.executeCode({
+          code: correctedCode,
+          title: `${scenario.title} (Fixed)`,
+          kind: 'Bug Replay',
+          language: 'JavaScript',
+        }),
+      ]);
+
+      const buggySteps = normalizeBackendTrace(
+        buggyRes.trace,
+        incorrectCode,
+        buggyRes.output,
+        buggyRes.error
+      );
+      const fixedSteps = normalizeBackendTrace(
+        fixedRes.trace,
+        correctedCode,
+        fixedRes.output,
+        fixedRes.error
+      );
+
+      let aiExplanation: string | undefined;
+      let aiError: string | undefined;
+      try {
+        const aiRes = await tutorApi.invokeAi('bug-replay', {
+          code: incorrectCode,
+          error: buggyRes.error ?? `Buggy output: ${buggyRes.output} vs Corrected output: ${fixedRes.output}`,
+          question: 'Explain why the buggy code diverges from the corrected version.',
+          trace: buggyRes.trace.slice(0, 60),
+        });
+        aiExplanation = aiRes.explanation;
+      } catch (err) {
+        aiError = err instanceof Error ? err.message : 'AI explanation unavailable.';
+      }
+
+      setReplayState({
+        buggySteps,
+        fixedSteps,
+        incorrectOutput: buggyRes.output,
+        correctedOutput: fixedRes.output,
+        incorrectError: buggyRes.error,
+        correctedError: fixedRes.error,
+        aiExplanation,
+        aiError,
       });
-    }, speedMs);
-    return () => window.clearInterval(timer);
-  }, [playing, speedMs, maxSteps]);
-
-  const buggyStep = scenario.buggySteps[Math.min(stepIndex, scenario.buggySteps.length - 1)];
-  const fixedStep = scenario.fixedSteps[Math.min(stepIndex, scenario.fixedSteps.length - 1)];
-  const diff = computeChangedLines(scenario.incorrectCode, scenario.correctedCode);
+      void fetchProgress();
+      notify('Executed buggy and fixed traces for synchronized replay.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Bug replay container execution failed.';
+      setRunError(msg);
+      notify(msg, 'error');
+    } finally {
+      setRunning(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Follow the Fix Step by Step"
+        eyebrow="Error & Fix Execution Replay"
         title="Bug Replay"
-        description="Compare buggy vs corrected code side by side, highlight error lines, and step through how variable states diverge."
+        description="Execute incorrect and fixed programs inside the backend container, then step through synchronized traces side-by-side."
         action={
-          <div className="flex flex-wrap gap-2">
-            {(['replay', 'diff'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                className={`h-9 rounded-[10px] border px-3.5 text-xs font-semibold capitalize ${
-                  viewMode === mode
-                    ? 'border-[#635BDB] bg-[#EEF0FF] text-[#635BDB]'
-                    : 'border-[#E5E7EB] bg-white text-[#64748B]'
-                }`}
-              >
-                {mode === 'replay' ? 'Replay Execution' : 'Side-by-Side Diff'}
-              </button>
-            ))}
-          </div>
+          <Button onClick={() => void handleRunReplay()} disabled={running}>
+            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+            {running ? 'Executing Traces…' : 'Run & Replay Traces'}
+          </Button>
         }
       />
 
-      {/* Scenario Selector */}
+      {runError && <ApiErrorBanner title="Bug Replay execution failed" message={runError} />}
+
       <div className="flex flex-wrap gap-2">
-        {scenarios.map((item) => (
+        {BUG_REPLAY_TEMPLATES.map((item) => (
           <button
             key={item.id}
             type="button"
-            onClick={() => setScenarioId(item.id)}
+            onClick={() => selectScenario(item)}
             className={`rounded-[10px] border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              item.id === scenarioId
+              item.id === scenario.id
                 ? 'border-[#635BDB] bg-[#EEF0FF] text-[#635BDB]'
                 : 'border-[#E5E7EB] bg-white text-[#64748B] hover:text-[#172033]'
             }`}
@@ -85,142 +181,138 @@ export function BugReplayPage() {
         ))}
       </div>
 
-      <ExecutionControls
-        currentStep={stepIndex}
-        totalSteps={maxSteps}
-        playing={playing}
-        speedMs={speedMs}
-        onFirst={() => {
-          setPlaying(false);
-          setStepIndex(0);
-        }}
-        onPrev={() => {
-          setPlaying(false);
-          setStepIndex((i) => Math.max(0, i - 1));
-        }}
-        onTogglePlay={() => {
-          if (stepIndex >= maxSteps - 1) setStepIndex(0);
-          setPlaying((p) => !p);
-        }}
-        onNext={() => {
-          setPlaying(false);
-          setStepIndex((i) => Math.min(maxSteps - 1, i + 1));
-        }}
-        onLast={() => {
-          setPlaying(false);
-          setStepIndex(maxSteps - 1);
-        }}
-        onRestart={() => {
-          setStepIndex(0);
-          setPlaying(true);
-        }}
-        onSpeedChange={setSpeedMs}
-        onSeek={(idx) => {
-          setPlaying(false);
-          setStepIndex(idx);
-        }}
-      />
-
-      {/* Side-by-side Code Panels */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-2">
-          <CodeEditor
-            value={scenario.incorrectCode}
-            readOnly
-            height="230px"
-            filename="incorrect.js"
-            activeLine={viewMode === 'replay' ? buggyStep.line : undefined}
-            errorLine={scenario.errorHighlightLine}
-            diffRemovedLines={viewMode === 'diff' ? diff.removed : []}
-            headerRight={<Badge variant="danger">Bug at line {scenario.errorHighlightLine}</Badge>}
-          />
-          <div className="rounded-[10px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800">
-            <strong>Buggy Step {buggyStep.step}:</strong> {buggyStep.explanation}
-          </div>
-        </div>
+        <CodeEditor
+          value={incorrectCode}
+          onChange={setIncorrectCode}
+          filename="buggy.js"
+          themeMode={settings.editorTheme}
+          fontSize={settings.editorFontSize}
+          height="240px"
+          activeLine={buggyStep?.line}
+          diffRemovedLines={diff.removed}
+          headerRight={
+            <Badge variant="danger">
+              <Bug className="h-3 w-3" /> Incorrect
+            </Badge>
+          }
+        />
 
-        <div className="space-y-2">
-          <CodeEditor
-            value={scenario.correctedCode}
-            readOnly
-            height="230px"
-            filename="corrected.js"
-            activeLine={viewMode === 'replay' ? fixedStep.line : undefined}
-            diffAddedLines={viewMode === 'diff' ? diff.added : []}
-            headerRight={<Badge variant="success">Corrected</Badge>}
-          />
-          <div className="rounded-[10px] border border-[#16A37A]/25 bg-[#ECFDF5] px-3.5 py-2.5 text-xs text-[#172033]">
-            <strong className="text-[#16A37A]">Fixed Step {fixedStep.step}:</strong>{' '}
-            {fixedStep.explanation}
-          </div>
-        </div>
+        <CodeEditor
+          value={correctedCode}
+          onChange={setCorrectedCode}
+          filename="fixed.js"
+          themeMode={settings.editorTheme}
+          fontSize={settings.editorFontSize}
+          height="240px"
+          activeLine={fixedStep?.line}
+          diffAddedLines={diff.added}
+          headerRight={
+            <Badge variant="success">
+              <CheckCircle2 className="h-3 w-3" /> Corrected
+            </Badge>
+          }
+        />
       </div>
 
-      {/* Variable Comparison & Output Comparison */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card lg:col-span-6">
-          <h2 className="text-sm font-bold text-[#172033]">Variable State Comparison</h2>
-          <p className="mt-0.5 text-xs text-[#64748B]">
-            Comparing step {stepIndex + 1} snapshots between buggy and fixed execution
-          </p>
+      {replayState ? (
+        <>
+          <ExecutionControls
+            currentStep={stepIndex}
+            totalSteps={maxSteps}
+            playing={playing}
+            speedMs={speedMs}
+            onFirst={() => {
+              setPlaying(false);
+              setStepIndex(0);
+            }}
+            onPrev={() => {
+              setPlaying(false);
+              setStepIndex((s) => Math.max(0, s - 1));
+            }}
+            onTogglePlay={() => {
+              if (stepIndex >= maxSteps - 1) setStepIndex(0);
+              setPlaying((p) => !p);
+            }}
+            onNext={() => {
+              setPlaying(false);
+              setStepIndex((s) => Math.min(maxSteps - 1, s + 1));
+            }}
+            onLast={() => {
+              setPlaying(false);
+              setStepIndex(maxSteps - 1);
+            }}
+            onRestart={() => {
+              setPlaying(false);
+              setStepIndex(0);
+            }}
+            onSpeedChange={setSpeedMs}
+            onSeek={(idx) => {
+              setPlaying(false);
+              setStepIndex(idx);
+            }}
+          />
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] p-3">
-              <p className="text-[11px] font-bold uppercase text-rose-700">Incorrect State</p>
-              <div className="mt-2 space-y-1.5 font-mono text-xs">
-                {buggyStep.variables.map((v) => (
-                  <div key={v.name} className="flex justify-between gap-2">
-                    <span className="text-[#64748B]">{v.name}</span>
-                    <span className="font-semibold text-[#172033]">{v.value}</span>
-                  </div>
-                ))}
+          <div className="grid gap-5 lg:grid-cols-2">
+            {buggyStep && (
+              <div className="space-y-3">
+                <div className="rounded-[12px] border border-rose-200 bg-rose-50/70 p-3.5 text-xs text-rose-900">
+                  <strong>Buggy Trace (Step {stepIndex + 1}):</strong> {buggyStep.explanation}
+                </div>
+                <VariableInspector variables={buggyStep.variables} callStack={buggyStep.callStack} />
               </div>
-            </div>
+            )}
 
-            <div className="rounded-[10px] border border-[#16A37A]/25 bg-[#ECFDF5]/40 p-3">
-              <p className="text-[11px] font-bold uppercase text-[#16A37A]">Corrected State</p>
-              <div className="mt-2 space-y-1.5 font-mono text-xs">
-                {fixedStep.variables.map((v) => (
-                  <div key={v.name} className="flex justify-between gap-2">
-                    <span className="text-[#64748B]">{v.name}</span>
-                    <span className="font-semibold text-[#172033]">{v.value}</span>
-                  </div>
-                ))}
+            {fixedStep && (
+              <div className="space-y-3">
+                <div className="rounded-[12px] border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+                  <strong>Fixed Trace (Step {stepIndex + 1}):</strong> {fixedStep.explanation}
+                </div>
+                <VariableInspector variables={fixedStep.variables} callStack={fixedStep.callStack} />
               </div>
-            </div>
+            )}
           </div>
-        </section>
 
-        <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card lg:col-span-6">
-          <h2 className="text-sm font-bold text-[#172033]">Output Comparison & Root Cause</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-[10px] border border-red-200 bg-red-50/70 p-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-red-700">
-                <XCircle className="h-3.5 w-3.5" /> Buggy Output
-              </div>
-              <pre className="mt-1.5 font-mono text-xs text-[#172033]">
-                {scenario.incorrectOutput}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-rose-600">
+                Incorrect Output
+              </p>
+              <pre className="rounded-[10px] bg-[#111827] p-3 font-mono text-xs text-rose-300">
+                {replayState.incorrectError
+                  ? `Error: ${replayState.incorrectError}`
+                  : replayState.incorrectOutput || '(no output)'}
               </pre>
             </div>
-            <div className="rounded-[10px] border border-[#16A37A]/25 bg-[#ECFDF5] p-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#16A37A]">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Corrected Output
-              </div>
-              <pre className="mt-1.5 font-mono text-xs text-[#172033]">
-                {scenario.correctedOutput}
+            <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#16A37A]">
+                Corrected Output
+              </p>
+              <pre className="rounded-[10px] bg-[#111827] p-3 font-mono text-xs text-emerald-300">
+                {replayState.correctedError
+                  ? `Error: ${replayState.correctedError}`
+                  : replayState.correctedOutput || '(no output)'}
               </pre>
             </div>
-          </div>
-
-          <div className="mt-4 rounded-[10px] border border-[#635BDB]/20 bg-[#EEF0FF]/60 p-3.5 text-xs">
-            <div className="flex items-center gap-1.5 font-bold text-[#635BDB]">
-              <Sparkles className="h-4 w-4" /> Why the fix works <Bug className="h-3.5 w-3.5" />{' '}
-              <ArrowRight className="h-3 w-3" /> <CheckCircle2 className="h-3.5 w-3.5 text-[#16A37A]" />
+            <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#635BDB]">
+                <Sparkles className="h-3.5 w-3.5" /> AI Fix Diagnosis
+              </div>
+              {replayState.aiError ? (
+                <p className="text-xs text-red-600">{replayState.aiError}</p>
+              ) : (
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#64748B]">
+                  {replayState.aiExplanation || 'No AI diagnosis returned.'}
+                </p>
+              )}
             </div>
-            <p className="mt-1.5 leading-relaxed text-[#172033]">{scenario.explanation}</p>
           </div>
-        </section>
-      </div>
+        </>
+      ) : (
+        <div className="rounded-[12px] border border-dashed border-[#E5E7EB] bg-white p-6 text-center text-xs text-[#64748B]">
+          Click <strong>Run &amp; Replay Traces</strong> to capture synchronized container traces for both the buggy and corrected code.
+        </div>
+      )}
     </div>
   );
 }

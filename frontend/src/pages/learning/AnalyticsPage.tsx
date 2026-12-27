@@ -1,146 +1,199 @@
-import { useState } from 'react';
-import { BarChart3, CheckCircle2, Sparkles, Target, TrendingDown } from 'lucide-react';
+import { Activity, AlertTriangle, BarChart3, CheckCircle2, Code2, Target } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { StatCard } from '../../components/ui/StatCard';
-import { Badge } from '../../components/ui/Badge';
 import { ChartCard } from '../../components/charts/ChartCard';
 import { ActivityChart } from '../../components/charts/ActivityChart';
 import { TopicMasteryChart } from '../../components/charts/TopicMasteryChart';
 import { MistakeTrendChart } from '../../components/charts/MistakeTrendChart';
-import { AccuracyChart } from '../../components/charts/AccuracyChart';
-import {
-  ANALYTICS_MISTAKE_TREND,
-  ANALYTICS_MONTHLY,
-  ANALYTICS_TOPIC_MASTERY,
-  ANALYTICS_WEEKLY,
-} from '../../data/mockAnalytics';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { useAppStore } from '../../store/useAppStore';
 
 export function AnalyticsPage() {
-  const [timeframe, setTimeframe] = useState<'weekly' | 'monthly'>('weekly');
-  const predictions = useAppStore((s) => s.predictions);
-  const learningTopics = useAppStore((s) => s.learningTopics);
+  const progress = useAppStore((s) => s.progress);
+  const loadingProgress = useAppStore((s) => Boolean(s.loading.progress));
+  const progressError = useAppStore((s) => s.errors.progress);
+  const fetchProgress = useAppStore((s) => s.fetchProgress);
 
-  const completedExercises = learningTopics.reduce(
-    (sum, t) => sum + t.exercises.filter((e) => e.completed).length,
-    0
-  );
-  const accuracy = predictions.length
-    ? Math.round((predictions.filter((p) => p.correct).length / predictions.length) * 100)
-    : 84;
+  const totalSessions = progress?.totalSessions ?? 0;
+  const totalPredictions = progress?.totalPredictions ?? 0;
+  const completedExercises = progress?.completedExercises ?? 0;
+  const accuracy = progress?.predictionAccuracy ?? 0;
+  const activeMisconceptions = progress?.activeMisconceptions ?? 0;
+
+  const weeklyChartData = progress?.weeklyActivity ?? [];
+  const monthlyChartData = (progress?.monthlyActivity ?? []).map((item) => ({
+    label: item.period,
+    sessions: item.sessions,
+    predictions: item.predictions,
+  }));
+  const topicMasteryData = (progress?.topicMastery ?? []).map((item) => ({
+    topic: item.topic,
+    mastery: item.mastery,
+  }));
+  const mistakeTrendData = (progress?.mistakeTrend ?? []).map((item) => ({
+    week: item.week,
+    mistakes: item.incorrectPredictions + item.activeSignals,
+  }));
+
+  const hasAnyProgress =
+    totalSessions > 0 || totalPredictions > 0 || completedExercises > 0 || activeMisconceptions > 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Learning Evidence & Trends"
+        eyebrow="Learning Metrics"
         title="Progress Analytics"
-        description="Analyze weekly and monthly practice volume, prediction accuracy, topic mastery, and declining repeated mistake trends."
-        action={
-          <div className="inline-flex rounded-[10px] border border-[#E5E7EB] bg-white p-1">
-            {(['weekly', 'monthly'] as const).map((period) => (
-              <button
-                key={period}
-                type="button"
-                onClick={() => setTimeframe(period)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
-                  timeframe === period
-                    ? 'bg-[#635BDB] text-white'
-                    : 'text-[#64748B] hover:text-[#172033]'
-                }`}
-              >
-                {period}
-              </button>
-            ))}
-          </div>
-        }
+        description="Track real coding activity, topic mastery, prediction accuracy, and mistake trends computed from your Supabase records."
       />
 
-      {/* Summary Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Monthly Coding Sessions"
-          value={84}
-          note="28 sessions in the current week"
-          trend="+21% MoM"
-          icon={<BarChart3 className="h-5 w-5" />}
-          tone="primary"
-        />
-        <StatCard
-          label="Problems Completed"
-          value={completedExercises}
-          note="Across 9 foundational curriculum topics"
-          trend="Steady pace"
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          tone="success"
-        />
-        <StatCard
-          label="Prediction Accuracy"
-          value={`${accuracy}%`}
-          note="Up from 58% in Week 1"
-          trend="+26% lift"
-          icon={<Target className="h-5 w-5" />}
-          tone="secondary"
-        />
-        <StatCard
-          label="Mistake Reduction"
-          value="-73%"
-          note="Weekly repeated mistakes fell from 11 to 3"
-          trend="Improving"
-          icon={<TrendingDown className="h-5 w-5" />}
-          tone="success"
-        />
-      </div>
+      {progressError && (
+        <ApiErrorBanner message={progressError} onRetry={() => void fetchProgress()} />
+      )}
 
-      {/* Charts Grid */}
+      {loadingProgress && !progress ? (
+        <LoadingSkeleton rows={4} />
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Problems Predicted"
+            value={totalPredictions}
+            note={
+              totalPredictions === 0
+                ? 'No predictions evaluated yet'
+                : `${progress?.correctPredictions ?? 0} predictions matched actual output`
+            }
+            icon={<CheckCircle2 className="h-5 w-5" />}
+            tone="success"
+          />
+          <StatCard
+            label="Coding Sessions"
+            value={totalSessions}
+            note={totalSessions === 0 ? 'No sessions logged yet' : 'Recorded Playground & trace runs'}
+            icon={<Code2 className="h-5 w-5" />}
+            tone="primary"
+          />
+          <StatCard
+            label="Prediction Accuracy"
+            value={`${accuracy}%`}
+            note={
+              totalPredictions === 0
+                ? 'Submit predictions to calculate accuracy'
+                : 'Cumulative prediction match rate'
+            }
+            icon={<Target className="h-5 w-5" />}
+            tone="secondary"
+          />
+          <StatCard
+            label="Open Misconceptions"
+            value={activeMisconceptions}
+            note={
+              activeMisconceptions === 0
+                ? 'No active misconception signals'
+                : 'Flagged patterns awaiting review'
+            }
+            icon={<AlertTriangle className="h-5 w-5" />}
+            tone="slate"
+          />
+        </div>
+      )}
+
       <div className="grid gap-5 lg:grid-cols-2">
         <ChartCard
-          title={timeframe === 'weekly' ? 'Weekly Activity' : 'Monthly Activity'}
-          subtitle={
-            timeframe === 'weekly'
-              ? 'Coding sessions across Monday through Sunday'
-              : '4-week session growth across the current month'
-          }
-          action={<Badge variant="primary" className="capitalize">{timeframe}</Badge>}
+          title="Weekly Coding Activity"
+          subtitle="Sessions recorded per day over the past 7 UTC days"
         >
-          <ActivityChart
-            data={timeframe === 'weekly' ? ANALYTICS_WEEKLY : ANALYTICS_MONTHLY}
-          />
+          {loadingProgress && !progress ? (
+            <LoadingSkeleton rows={3} />
+          ) : weeklyChartData.length > 0 ? (
+            <ActivityChart data={weeklyChartData} />
+          ) : (
+            <EmptyState
+              icon={<Activity className="h-5 w-5" />}
+              title="No activity yet"
+              description="Run code or submit predictions to view your 7-day coding cadence."
+            />
+          )}
         </ChartCard>
 
         <ChartCard
-          title="Prediction Accuracy Progression"
-          subtitle="Percentage of predicted outputs matching actual execution"
-          action={<Badge variant="success">84% current</Badge>}
+          title="Monthly Activity Trajectory"
+          subtitle="Weekly session volume across the last 4 weeks"
         >
-          <AccuracyChart data={ANALYTICS_MISTAKE_TREND} />
-        </ChartCard>
-
-        <ChartCard
-          title="Topic Mastery Breakdown"
-          subtitle="Confidence & accuracy score across core JavaScript topics"
-          heightClass="h-72"
-        >
-          <TopicMasteryChart data={ANALYTICS_TOPIC_MASTERY} />
-        </ChartCard>
-
-        <ChartCard
-          title="Mistake Trends"
-          subtitle="Repeated misconception occurrences per week"
-          action={<Badge variant="secondary">Downward trend</Badge>}
-          heightClass="h-72"
-        >
-          <MistakeTrendChart data={ANALYTICS_MISTAKE_TREND} />
+          {loadingProgress && !progress ? (
+            <LoadingSkeleton rows={3} />
+          ) : monthlyChartData.length > 0 ? (
+            <ActivityChart data={monthlyChartData} />
+          ) : (
+            <EmptyState
+              icon={<BarChart3 className="h-5 w-5" />}
+              title="No monthly history yet"
+              description="Your 4-week activity rollup appears automatically after your first coding run."
+            />
+          )}
         </ChartCard>
       </div>
 
-      {/* Improvement Summary */}
-      <section className="rounded-[12px] border border-[#635BDB]/25 bg-[#EEF0FF]/60 p-5">
-        <div className="flex items-center gap-2 text-sm font-bold text-[#635BDB]">
-          <Sparkles className="h-4 w-4" /> Learning Improvement Summary (Demo Insights)
+      <div className="grid gap-5 lg:grid-cols-2">
+        <ChartCard
+          title="Topic Mastery Breakdown"
+          subtitle="Completion percentage across curriculum topics"
+        >
+          {loadingProgress && !progress ? (
+            <LoadingSkeleton rows={3} />
+          ) : topicMasteryData.length > 0 ? (
+            <TopicMasteryChart data={topicMasteryData} />
+          ) : (
+            <EmptyState
+              icon={<CheckCircle2 className="h-5 w-5" />}
+              title="No learning progress yet"
+              description="Complete exercises in your Learning Path or submit predictions to build topic mastery."
+            />
+          )}
+        </ChartCard>
+
+        <ChartCard
+          title="Mistake & Signal Trend"
+          subtitle="Incorrect predictions and active misconception signals across the last 4 weeks"
+        >
+          {loadingProgress && !progress ? (
+            <LoadingSkeleton rows={3} />
+          ) : mistakeTrendData.length > 0 ? (
+            <MistakeTrendChart data={mistakeTrendData} />
+          ) : (
+            <EmptyState
+              icon={<AlertTriangle className="h-5 w-5" />}
+              title="No mistake history yet"
+              description="Prediction misses and misconception signals are tracked over time once you start practicing."
+            />
+          )}
+        </ChartCard>
+      </div>
+
+      <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-bold text-[#172033]">Learning Progress Summary</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
+              {hasAnyProgress
+                ? `You have logged ${totalSessions} coding session(s), completed ${completedExercises} Learning Path exercise(s), evaluated ${totalPredictions} prediction(s) at ${accuracy}% accuracy, and have ${activeMisconceptions} active misconception item(s) under review.`
+                : 'No learning progress recorded yet. Run your first snippet in the Playground, test a prediction, or mark off a Learning Path module to see your live summary here.'}
+            </p>
+          </div>
+          <div className="flex gap-3 text-center">
+            <div className="rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] px-4 py-2">
+              <p className="text-[11px] text-[#64748B]">Exercises Done</p>
+              <p className="text-base font-bold text-[#16A37A]">{completedExercises}</p>
+            </div>
+            <div className="rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] px-4 py-2">
+              <p className="text-[11px] text-[#64748B]">AI Requests</p>
+              <p className="text-base font-bold text-[#635BDB]">
+                {progress?.totalAiInteractions ?? 0}
+              </p>
+            </div>
+          </div>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-[#172033]">
-          Your prediction accuracy improved by <strong>26 percentage points</strong> over six weeks while weekly repeated mistakes dropped from <strong>11 to 3</strong>. Next high-leverage focus: practicing boundary conditions (<code className="font-mono">&lt;</code> vs <code className="font-mono">&lt;=</code>) in Loops (64% mastery) and recursive stack unwinding (61% mastery).
-        </p>
       </section>
     </div>
   );

@@ -1,22 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useClerk, useUser } from '@clerk/react';
-import { Check, ExternalLink, Save } from 'lucide-react';
+import { Check, ExternalLink, Loader2, Save } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { ONBOARDING_GOALS, ONBOARDING_TOPICS } from '../../data/mockAuth';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
+import { ONBOARDING_GOALS, ONBOARDING_TOPICS } from '../../data/starterTemplates';
 import { useAppStore } from '../../store/useAppStore';
 import type { ExperienceLevel, LanguageOption } from '../../types/domain';
 import { formatRelativeDate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
-const AVATAR_OPTIONS = ['AV', 'JS', 'CF', 'CS', 'SL'];
+const AVATAR_OPTIONS = ['CF', 'JS', 'PY', 'TS', 'DEV'];
 
 export function ProfilePage() {
   const { user } = useUser();
   const { openUserProfile } = useClerk();
   const profile = useAppStore((s) => s.profile);
-  const updateProfile = useAppStore((s) => s.updateProfile);
+  const loadingProfile = useAppStore((s) => Boolean(s.loading.profile));
+  const profileError = useAppStore((s) => s.errors.profile);
+  const hydrateCoreWorkspace = useAppStore((s) => s.hydrateCoreWorkspace);
+  const saveProfile = useAppStore((s) => s.saveProfile);
   const notify = useAppStore((s) => s.notify);
 
   const [name, setName] = useState(user?.fullName || profile.name);
@@ -28,27 +32,46 @@ export function ProfilePage() {
   );
   const [learningGoals, setLearningGoals] = useState<string[]>(profile.learningGoals);
   const [topicsOfInterest, setTopicsOfInterest] = useState<string[]>(profile.topicsOfInterest);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setName(profile.id ? profile.name : user?.fullName || profile.name);
+    setBio(profile.bio);
+    setAvatarInitials(profile.avatarInitials);
+    setExperience(profile.experience);
+    setPreferredLanguage(profile.preferredLanguage);
+    setLearningGoals(profile.learningGoals);
+    setTopicsOfInterest(profile.topicsOfInterest);
+  }, [profile, user?.fullName]);
 
   const displayEmail = user?.primaryEmailAddress?.emailAddress || profile.email;
   const displayUsername = user?.username;
   const displayPhone = user?.primaryPhoneNumber?.phoneNumber;
+  const joinedIso = user?.createdAt?.toISOString() || profile.joinedAt;
 
   const toggleItem = (list: string[], value: string, setter: (v: string[]) => void) => {
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({
-      name: name.trim() || profile.name,
-      bio,
-      avatarInitials,
-      experience,
-      preferredLanguage,
-      learningGoals,
-      topicsOfInterest,
-    });
-    notify('Learning profile preferences saved!');
+    setSaving(true);
+    try {
+      await saveProfile({
+        name: name.trim() || 'Student',
+        bio,
+        avatarInitials,
+        experience,
+        preferredLanguage,
+        learningGoals,
+        topicsOfInterest,
+      });
+      notify('Profile changes saved to Supabase.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to save profile.', 'error');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -56,13 +79,17 @@ export function ProfilePage() {
       <PageHeader
         eyebrow="Student Identity"
         title="Profile"
-        description="View your Clerk account identity and customize your CodeFlow AI learning preferences."
+        description="View your Clerk account identity and persist your CodeFlow AI learning preferences."
         action={
           <Button variant="outline" onClick={() => openUserProfile()}>
             <ExternalLink className="h-4 w-4" /> Manage Clerk Account
           </Button>
         }
       />
+
+      {profileError && (
+        <ApiErrorBanner message={profileError} onRetry={() => void hydrateCoreWorkspace()} />
+      )}
 
       <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-12">
         <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-6 shadow-card lg:col-span-4">
@@ -79,20 +106,20 @@ export function ProfilePage() {
               </div>
             )}
             <h2 className="mt-4 text-lg font-bold text-[#172033]">{name || 'Student'}</h2>
-            <p className="text-xs text-[#64748B]">{displayEmail}</p>
+            <p className="text-xs text-[#64748B]">{displayEmail || 'No email synced yet'}</p>
             {displayUsername && (
               <p className="mt-0.5 font-mono text-[11px] text-[#635BDB]">@{displayUsername}</p>
             )}
-            {displayPhone && (
-              <p className="mt-0.5 text-[11px] text-[#64748B]">{displayPhone}</p>
-            )}
+            {displayPhone && <p className="mt-0.5 text-[11px] text-[#64748B]">{displayPhone}</p>}
             <div className="mt-3 flex gap-2">
               <Badge variant="primary">{experience}</Badge>
               <Badge variant="secondary">{preferredLanguage}</Badge>
             </div>
-            <p className="mt-4 text-[11px] text-[#64748B]">
-              Joined {formatRelativeDate(user?.createdAt?.toISOString() || profile.joinedAt)}
-            </p>
+            {joinedIso && (
+              <p className="mt-4 text-[11px] text-[#64748B]">
+                Joined {formatRelativeDate(joinedIso)}
+              </p>
+            )}
           </div>
 
           <div className="mt-6 border-t border-[#E5E7EB] pt-4">
@@ -127,6 +154,7 @@ export function ProfilePage() {
                 id="prof-name"
                 type="text"
                 value={name}
+                disabled={loadingProfile}
                 onChange={(e) => setName(e.target.value)}
                 className="mt-1.5 h-10 w-full rounded-[10px] border border-[#E5E7EB] px-3 text-sm outline-none focus:border-[#635BDB]"
               />
@@ -187,6 +215,7 @@ export function ProfilePage() {
               rows={3}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
+              placeholder="Share what programming concepts you are currently focused on."
               className="mt-1.5 w-full rounded-[10px] border border-[#E5E7EB] p-3 text-sm outline-none focus:border-[#635BDB]"
             />
           </div>
@@ -241,8 +270,9 @@ export function ProfilePage() {
           </div>
 
           <div className="flex justify-end border-t border-[#E5E7EB] pt-4">
-            <Button type="submit">
-              <Save className="h-4 w-4" /> Save Profile Changes
+            <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? 'Saving…' : 'Save Profile Changes'}
             </Button>
           </div>
         </section>

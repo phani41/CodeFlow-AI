@@ -112,28 +112,36 @@ export function Header() {
                 </button>
               </div>
               <div className="max-h-72 divide-y divide-[#E5E7EB] overflow-y-auto">
-                {notifications.map((item) => (
-                  <Link
-                    key={item.id}
-                    to={item.link}
-                    onClick={() => {
-                      markNotificationRead(item.id);
-                      setNotifOpen(false);
-                    }}
-                    className={cn(
-                      'block w-full px-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]',
-                      !item.read && 'bg-[#EEF0FF]/40'
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#172033]">{item.title}</span>
-                      <span className="text-[10px] text-[#64748B]">{item.time}</span>
-                    </div>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#64748B]">
-                      {item.description}
-                    </p>
-                  </Link>
-                ))}
+                {notifications.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-xs text-[#64748B]">
+                    No notifications yet.
+                  </div>
+                ) : (
+                  notifications.map((item) => (
+                    <Link
+                      key={item.id}
+                      to={item.link}
+                      onClick={() => {
+                        void markNotificationRead(item.id);
+                        setNotifOpen(false);
+                      }}
+                      className={cn(
+                        'block w-full px-3 py-2.5 text-left transition-colors hover:bg-[#F8FAFC]',
+                        !item.read && 'bg-[#EEF0FF]/40'
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#172033]">{item.title}</span>
+                        <span className="text-[10px] text-[#64748B]">
+                          {item.time || (item.createdAt ? item.createdAt.slice(0, 10) : '')}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-[#64748B]">
+                        {item.description}
+                      </p>
+                    </Link>
+                  ))
+                )}
               </div>
             </div>
           )}

@@ -370,7 +370,7 @@ export function MiniMetricChartCard({ className }: { className?: string }) {
     <GlassFrame className={cn('w-[198px] p-3', className)}>
       <div className="flex items-center justify-between text-[9px] font-semibold text-slate-600">
         <span>Prediction Trend</span>
-        <span className="font-mono text-[#635BDB]">+18.4%</span>
+        <span className="font-mono text-[#635BDB]">AST</span>
       </div>
       <svg viewBox="0 0 176 64" className="mt-1.5 h-14 w-full" fill="none" aria-hidden="true">
         <defs>
@@ -472,7 +472,7 @@ export function AiProcessingIndicator({ className }: { className?: string }) {
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center justify-between text-[9px] font-semibold text-slate-700">
             <span>AI Graph Sync</span>
-            <span className="font-mono text-[#635BDB]">LIVE</span>
+            <span className="font-mono text-[#635BDB]">GRAPH</span>
           </div>
           <svg viewBox="0 0 100 16" className="h-3.5 w-full" fill="none" aria-hidden="true">
             <path

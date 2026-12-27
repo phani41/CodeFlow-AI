@@ -1,246 +1,350 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Activity, Code2, Info, Terminal as TerminalIcon } from 'lucide-react';
+import { Activity, Code2, Cpu, Loader2, Sparkles, Terminal as TerminalIcon } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { ExecutionControls } from '../../components/editor/ExecutionControls';
 import { VariableInspector } from '../../components/editor/VariableInspector';
 import { ExecutionFlowGraph } from '../../components/editor/ExecutionFlowGraph';
-import { TRACE_LIST } from '../../data/mockTraces';
-import { workspaceService } from '../../services/mockServices';
+import { codingApi, tutorApi } from '../../services/apiService';
 import { useAppStore } from '../../store/useAppStore';
-import { cn } from '../../utils/cn';
+import type { AiTaskResponse, BackendExecutionTrace } from '../../types/domain';
+import { normalizeBackendTrace } from '../../utils/traceMapper';
 
 export function VisualizerPage() {
-  const { id } = useParams();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const settings = useAppStore((s) => s.settings);
+  const traces = useAppStore((s) => s.traces);
+  const loadingTraces = useAppStore((s) => Boolean(s.loading.traces));
+  const tracesError = useAppStore((s) => s.errors.traces);
+  const fetchTraces = useAppStore((s) => s.fetchTraces);
 
-  const trace = workspaceService.getTraceById(id);
+  const [selectedTrace, setSelectedTrace] = useState<BackendExecutionTrace | null>(null);
+  const [traceLoadError, setTraceLoadError] = useState<string | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
   const [stepIndex, setStepIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(settings.defaultReplaySpeed);
 
-  useEffect(() => {
-    setStepIndex(0);
-    setPlaying(false);
-  }, [trace.id]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiExplanation, setAiExplanation] = useState<AiTaskResponse | null>(null);
 
   useEffect(() => {
-    if (!playing) return;
-    const timer = window.setInterval(() => {
-      setStepIndex((prev) => {
-        if (prev + 1 >= trace.steps.length) {
-          setPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
+    let active = true;
+    const load = async () => {
+      setTraceLoadError(null);
+      const list = await fetchTraces();
+      if (!active) return;
+
+      const targetId =
+        id && id !== 'latest' ? id : list[0]?.id;
+
+      if (!targetId) {
+        setSelectedTrace(null);
+        return;
+      }
+
+      setLoadingDetail(true);
+      try {
+        const detail = await codingApi.getTraceById(targetId);
+        if (!active) return;
+        setSelectedTrace(detail);
+        setStepIndex(0);
+        setPlaying(false);
+        setAiExplanation(null);
+        setAiError(null);
+      } catch (err) {
+        if (!active) return;
+        setTraceLoadError(err instanceof Error ? err.message : 'Unable to load execution trace.');
+        setSelectedTrace(null);
+      } finally {
+        if (active) setLoadingDetail(false);
+      }
+    };
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [id, fetchTraces]);
+
+  const normalizedSteps = useMemo(() => {
+    if (!selectedTrace) return [];
+    return normalizeBackendTrace(selectedTrace.steps, selectedTrace.code);
+  }, [selectedTrace]);
+
+  const activeStep = normalizedSteps[stepIndex];
+
+  useEffect(() => {
+    if (!playing || normalizedSteps.length === 0) return;
+    if (stepIndex >= normalizedSteps.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setStepIndex((prev) => Math.min(prev + 1, normalizedSteps.length - 1));
     }, speedMs);
-    return () => window.clearInterval(timer);
-  }, [playing, speedMs, trace.steps.length]);
+    return () => window.clearTimeout(timer);
+  }, [playing, stepIndex, normalizedSteps.length, speedMs]);
 
-  const activeStep = trace.steps[stepIndex] || trace.steps[0];
-  const lastIndex = Math.max(0, trace.steps.length - 1);
+  const handleExplainTrace = async () => {
+    if (!selectedTrace) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const res = await tutorApi.invokeAi('trace-explanation', {
+        code: selectedTrace.code,
+        trace: selectedTrace.steps.slice(0, 120),
+      });
+      setAiExplanation(res);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'AI trace explanation failed.');
+      setAiExplanation(null);
+    } finally {
+      setAiLoading(false);
+    }
+  };
 
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Step-by-Step Execution Replay"
+        eyebrow="Step-by-Step Runtime State"
         title="Execution Visualizer"
-        description="Inspect current, previous, and next source lines alongside React Flow step graphs, variable mutations, and call stack frames."
+        description="Replay real container-recorded execution events, variable state changes, conditions, loop iterations, and call stacks."
         action={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <select
-              aria-label="Choose execution trace dataset"
-              value={trace.id}
-              onChange={(e) => navigate(`/visualizer/${e.target.value}`)}
-              className="h-10 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#172033] outline-none focus:border-[#635BDB]"
-            >
-              {TRACE_LIST.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title}
-                </option>
-              ))}
-            </select>
-            <Link
-              to="/playground"
-              className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-3.5 text-xs font-semibold text-[#172033] hover:bg-[#F8FAFC]"
-            >
-              <Code2 className="h-4 w-4 text-[#635BDB]" /> Playground
+          traces.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Select execution trace"
+                value={selectedTrace?.id ?? ''}
+                onChange={(e) => {
+                  if (e.target.value) navigate(`/visualizer/${e.target.value}`);
+                }}
+                className="h-9 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#172033]"
+              >
+                {traces.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title} ({item.createdAt.slice(0, 10)})
+                  </option>
+                ))}
+              </select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={aiLoading || !selectedTrace}
+                onClick={() => void handleExplainTrace()}
+              >
+                {aiLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                {aiLoading ? 'Explaining…' : 'Explain Trace'}
+              </Button>
+            </div>
+          ) : (
+            <Link to="/playground">
+              <Button size="sm">
+                <Code2 className="h-4 w-4" /> Open Playground
+              </Button>
             </Link>
-          </div>
+          )
         }
       />
 
-      {/* Playback Controls */}
-      <ExecutionControls
-        currentStep={stepIndex}
-        totalSteps={trace.steps.length}
-        playing={playing}
-        speedMs={speedMs}
-        onFirst={() => {
-          setPlaying(false);
-          setStepIndex(0);
-        }}
-        onPrev={() => {
-          setPlaying(false);
-          setStepIndex((i) => Math.max(0, i - 1));
-        }}
-        onTogglePlay={() => {
-          if (stepIndex >= lastIndex) setStepIndex(0);
-          setPlaying((p) => !p);
-        }}
-        onNext={() => {
-          setPlaying(false);
-          setStepIndex((i) => Math.min(lastIndex, i + 1));
-        }}
-        onLast={() => {
-          setPlaying(false);
-          setStepIndex(lastIndex);
-        }}
-        onRestart={() => {
-          setStepIndex(0);
-          setPlaying(true);
-        }}
-        onSpeedChange={setSpeedMs}
-        onSeek={(next) => {
-          setPlaying(false);
-          setStepIndex(next);
-        }}
-      />
+      {(tracesError || traceLoadError) && (
+        <ApiErrorBanner
+          message={traceLoadError || tracesError || 'Failed to load execution traces.'}
+          onRetry={() => void fetchTraces()}
+        />
+      )}
 
-      {/* Three-column layout: Code (left), Flow Visualization (center), Variables & Call Stack (right) */}
-      <div className="grid gap-4 xl:grid-cols-12">
-        {/* Left: Code panel */}
-        <section className="space-y-3 xl:col-span-4">
-          <CodeEditor
-            value={trace.code}
-            readOnly
-            height="350px"
-            filename={`${trace.title.toLowerCase().replace(/\s+/g, '-')}.js`}
-            activeLine={activeStep.line}
-            prevLine={activeStep.prevLine}
-            nextLine={activeStep.nextLine}
-            headerRight={
-              <span className="font-mono text-[11px] text-[#C4B5FD]">
-                Line {activeStep.line}
-              </span>
-            }
+      {(loadingTraces || loadingDetail) && !selectedTrace ? (
+        <LoadingSkeleton rows={5} />
+      ) : !selectedTrace || normalizedSteps.length === 0 || !activeStep ? (
+        <EmptyState
+          icon={<Activity className="h-6 w-6" />}
+          title="No execution traces yet"
+          description="Execute a JavaScript program in the Code Playground or Predict Output page to capture a real step-by-step execution trace."
+          action={
+            <Link to="/playground">
+              <Button>Run Code in Playground</Button>
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          <ExecutionControls
+            currentStep={stepIndex}
+            totalSteps={normalizedSteps.length}
+            playing={playing}
+            speedMs={speedMs}
+            onFirst={() => {
+              setPlaying(false);
+              setStepIndex(0);
+            }}
+            onPrev={() => {
+              setPlaying(false);
+              setStepIndex((s) => Math.max(0, s - 1));
+            }}
+            onTogglePlay={() => {
+              if (stepIndex >= normalizedSteps.length - 1) setStepIndex(0);
+              setPlaying((p) => !p);
+            }}
+            onNext={() => {
+              setPlaying(false);
+              setStepIndex((s) => Math.min(normalizedSteps.length - 1, s + 1));
+            }}
+            onLast={() => {
+              setPlaying(false);
+              setStepIndex(normalizedSteps.length - 1);
+            }}
+            onRestart={() => {
+              setPlaying(false);
+              setStepIndex(0);
+            }}
+            onSpeedChange={(ms) => setSpeedMs(ms)}
+            onSeek={(idx) => {
+              setPlaying(false);
+              setStepIndex(idx);
+            }}
           />
-          <div className="flex flex-wrap gap-3 rounded-[10px] border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-[11px] text-[#64748B]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#635BDB]" /> Current: L{activeStep.line}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" /> Previous:{' '}
-              {activeStep.prevLine ? `L${activeStep.prevLine}` : '—'}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-[#16A37A]" /> Next:{' '}
-              {activeStep.nextLine ? `L${activeStep.nextLine}` : 'End'}
-            </span>
-          </div>
-        </section>
 
-        {/* Center: Execution Visualization + Step Details + Timeline */}
-        <section className="space-y-4 xl:col-span-5">
-          <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Activity className="h-4 w-4 text-[#635BDB]" />
-                <h2 className="text-sm font-bold text-[#172033]">Execution Flow Graph</h2>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="primary" className="capitalize">
-                  {activeStep.kind.replace('_', ' ')}
-                </Badge>
-                {activeStep.loopIteration !== undefined && (
-                  <Badge variant="secondary">Loop iteration {activeStep.loopIteration}</Badge>
-                )}
-                {activeStep.conditionResult !== undefined && (
-                  <Badge variant={activeStep.conditionResult ? 'success' : 'warning'}>
-                    Condition: {String(activeStep.conditionResult)}
-                  </Badge>
+          {aiError && <ApiErrorBanner title="AI Trace Analysis Error" message={aiError} />}
+
+          {aiExplanation?.explanation && (
+            <div className="rounded-[12px] border border-[#635BDB]/25 bg-[#F8FAFC] p-4 shadow-card">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-bold text-[#635BDB]">AI Trace Walkthrough</span>
+                {aiExplanation.mode === 'local_retrieval' && (
+                  <Badge variant="default">Retrieval Summary</Badge>
                 )}
               </div>
-            </div>
-
-            <ExecutionFlowGraph
-              steps={trace.steps}
-              activeIndex={stepIndex}
-              onSelectStep={(idx) => {
-                setPlaying(false);
-                setStepIndex(idx);
-              }}
-            />
-
-            <div className="mt-3 rounded-[10px] border border-[#635BDB]/20 bg-[#EEF0FF]/60 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#635BDB]">
-                <Info className="h-4 w-4" />
-                Step {activeStep.step}: {activeStep.label}
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-[#172033]">
-                {activeStep.explanation}
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#172033]">
+                {aiExplanation.explanation}
               </p>
             </div>
-          </div>
+          )}
 
-          {/* Execution Timeline */}
-          <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
-            <div className="mb-2.5 flex items-center justify-between">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-[#64748B]">
-                Execution Timeline
-              </h3>
-              <span className="text-xs text-[#64748B]">{trace.steps.length} events</span>
+          <div className="grid gap-4 xl:grid-cols-12">
+            <div className="space-y-3 xl:col-span-4">
+              <CodeEditor
+                value={selectedTrace.code}
+                readOnly
+                filename={selectedTrace.title}
+                themeMode={settings.editorTheme}
+                fontSize={settings.editorFontSize}
+                height="430px"
+                activeLine={activeStep.line}
+                prevLine={activeStep.prevLine}
+                nextLine={activeStep.nextLine}
+                headerRight={<Badge variant="primary">Line {activeStep.line}</Badge>}
+              />
+              <div className="flex flex-wrap gap-3 rounded-[10px] border border-[#E5E7EB] bg-white px-3 py-2 text-[11px] text-[#64748B]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#635BDB]" /> Current line
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-slate-400" /> Previous line
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-[#8B7CF6]/50" /> Next line
+                </span>
+              </div>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {trace.steps.map((st, idx) => (
-                <button
-                  key={st.step}
-                  type="button"
-                  onClick={() => {
+
+            <div className="space-y-4 xl:col-span-5">
+              <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#EEF0FF] text-[#635BDB]">
+                      <Cpu className="h-4 w-4" />
+                    </span>
+                    <h2 className="text-sm font-bold text-[#172033]">{activeStep.label}</h2>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {activeStep.loopIteration !== undefined && (
+                      <Badge variant="secondary">Iteration #{activeStep.loopIteration}</Badge>
+                    )}
+                    {activeStep.conditionResult !== undefined && (
+                      <Badge variant={activeStep.conditionResult ? 'success' : 'warning'}>
+                        Condition: {String(activeStep.conditionResult)}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+
+                <p className="mb-4 rounded-[10px] bg-[#F8FAFC] p-3 text-xs leading-relaxed text-[#172033]">
+                  {activeStep.explanation}
+                </p>
+
+                <ExecutionFlowGraph
+                  steps={normalizedSteps}
+                  activeIndex={stepIndex}
+                  onSelectStep={(idx) => {
                     setPlaying(false);
                     setStepIndex(idx);
                   }}
-                  className={cn(
-                    'min-w-[126px] shrink-0 rounded-[10px] border p-2.5 text-left transition-colors',
-                    idx === stepIndex
-                      ? 'border-[#635BDB] bg-[#EEF0FF]'
-                      : 'border-[#E5E7EB] bg-[#F8FAFC] hover:border-[#CBD5E1]'
-                  )}
-                >
-                  <div className="flex items-center justify-between font-mono text-[10px] text-[#64748B]">
-                    <span>#{st.step}</span>
-                    <span>L{st.line}</span>
-                  </div>
-                  <p className="mt-1 truncate text-xs font-semibold text-[#172033]">{st.label}</p>
-                </button>
-              ))}
+                />
+              </section>
+
+              <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+                <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-[#64748B]">
+                  Execution Timeline
+                </h3>
+                <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1">
+                  {normalizedSteps.map((step, idx) => (
+                    <button
+                      key={`${step.step}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        setPlaying(false);
+                        setStepIndex(idx);
+                      }}
+                      className={`flex items-center justify-between rounded-[10px] border px-3 py-2 text-left text-xs transition-colors ${
+                        idx === stepIndex
+                          ? 'border-[#635BDB] bg-[#EEF0FF] font-semibold text-[#172033]'
+                          : 'border-[#E5E7EB] bg-[#F8FAFC] text-[#64748B] hover:bg-white'
+                      }`}
+                    >
+                      <span>
+                        Step {idx + 1}: {step.label}
+                      </span>
+                      <span className="font-mono text-[11px]">L{step.line}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            </div>
+
+            <div className="xl:col-span-3">
+              <VariableInspector
+                variables={activeStep.variables}
+                callStack={activeStep.callStack}
+              />
             </div>
           </div>
-        </section>
 
-        {/* Right: Variables & Call Stack */}
-        <aside className="xl:col-span-3">
-          <VariableInspector variables={activeStep.variables} callStack={activeStep.callStack} />
-        </aside>
-      </div>
-
-      {/* Bottom: Console Output */}
-      <section className="rounded-[12px] border border-[#1F2937] bg-[#111827] p-4 text-slate-200">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-300">
-            <TerminalIcon className="h-4 w-4 text-[#8B7CF6]" />
-            Program Output at Step {activeStep.step}
-          </span>
-          <span className="text-[11px] text-slate-400">Predefined trace dataset</span>
-        </div>
-        <pre className="font-mono text-xs text-emerald-300">
-          {activeStep.stdoutSoFar || '(No console output emitted up to this step)'}
-        </pre>
-      </section>
+          <section className="rounded-[12px] border border-[#1F2937] bg-[#111827] p-4 text-slate-200">
+            <div className="mb-2 flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-300">
+                <TerminalIcon className="h-4 w-4 text-[#8B7CF6]" />
+                Execution Output Snapshot (Step {stepIndex + 1})
+              </span>
+              <span className="text-[11px] text-slate-400">
+                Line {activeStep.line} · {selectedTrace.truncated ? 'Trace truncated at step cap' : 'Full trace recorded'}
+              </span>
+            </div>
+            <pre className="min-h-[48px] whitespace-pre-wrap font-mono text-xs text-emerald-300">
+              {activeStep.stdoutSoFar || '(No stdout captured yet at this step)'}
+            </pre>
+          </section>
+        </>
+      )}
     </div>
   );
 }

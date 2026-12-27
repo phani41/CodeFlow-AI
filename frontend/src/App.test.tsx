@@ -92,11 +92,11 @@ vi.mock('@clerk/react', () => ({
     user: authState.isSignedIn
       ? {
           id: 'user_clerk_test',
-          fullName: 'Arjun Verma',
-          firstName: 'Arjun',
-          lastName: 'Verma',
-          username: 'arjunv',
-          primaryEmailAddress: { emailAddress: 'arjun.verma@university.edu' },
+          fullName: 'Test Student',
+          firstName: 'Test',
+          lastName: 'Student',
+          username: 'test_student',
+          primaryEmailAddress: { emailAddress: 'student@example.com' },
           primaryPhoneNumber: authState.primaryPhoneNumber,
           imageUrl: '',
           createdAt: new Date('2026-10-14T09:30:00.000Z'),
@@ -197,14 +197,98 @@ vi.mock('@monaco-editor/react', () => ({
 }));
 
 import { App } from './App';
+import { useAppStore } from './store/useAppStore';
+
+function mockBackendApi(mode: 'empty' | 'error' = 'empty') {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+
+    if (mode === 'error' && url.includes('/api/progress')) {
+      return new Response(
+        JSON.stringify({ error: { code: 'service_unavailable', message: 'Database unavailable' } }),
+        { status: 503, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    if (url.includes('/api/profile')) {
+      return new Response(
+        JSON.stringify({
+          id: 'prof_1',
+          clerkUserId: 'user_clerk_test',
+          name: 'Test Student',
+          email: 'student@example.com',
+          avatarInitials: 'TS',
+          avatarUrl: null,
+          bio: '',
+          experience: 'Beginner',
+          preferredLanguage: 'JavaScript',
+          learningGoals: [],
+          topicsOfInterest: [],
+          onboardingComplete: true,
+          joinedAt: '2026-10-14T09:30:00.000Z',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    if (url.includes('/api/settings')) {
+      return new Response(
+        JSON.stringify({
+          editorTheme: 'dark',
+          editorFontSize: 14,
+          defaultReplaySpeed: 800,
+          showInlineHints: true,
+          notifications: {
+            streakReminders: true,
+            weeklyDigest: true,
+            misconceptionAlerts: true,
+            newExercises: false,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    if (url.includes('/api/progress')) {
+      return new Response(
+        JSON.stringify({
+          totalSessions: 0,
+          completedExercises: 0,
+          totalPredictions: 0,
+          correctPredictions: 0,
+          predictionAccuracy: 0,
+          activeMisconceptions: 0,
+          totalAiInteractions: 0,
+          streakDays: 0,
+          weeklyActivity: [],
+          monthlyActivity: [],
+          accuracyTrend: [],
+          topicMastery: [],
+          mistakeTrend: [],
+          strongConcepts: [],
+          improvementConcepts: [],
+          topics: [],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({ items: [], nextCursor: null, hasMore: false }),
+      { status: 200, headers: { 'content-type': 'application/json' } }
+    );
+  });
+}
 
 describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
   beforeEach(() => {
     resetMockAuthState();
+    useAppStore.getState().resetSessionData();
   });
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
   });
 
   it('renders the landing page with Login and Sign Up when signed out', () => {
@@ -256,7 +340,7 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
   it('supports Email + Password signup without phone number or SMS OTP controls', async () => {
     authState.signUp.passwordSpy.mockImplementationOnce(async () => {
       authState.signUp.status = 'missing_requirements';
-      authState.signUp.emailAddress = 'arjun@university.edu';
+      authState.signUp.emailAddress = 'student@example.com';
       authState.signUp.unverifiedFields = ['email_address'];
       return { error: null };
     });
@@ -278,10 +362,10 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
     expect(screen.getByPlaceholderText(/Minimum 15 characters/i)).toBeInTheDocument();
     expect(screen.getByText(/chars min/i)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/First name/i), { target: { value: 'Arjun' } });
-    fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'arjunv' } });
+    fireEvent.change(screen.getByLabelText(/First name/i), { target: { value: 'Test' } });
+    fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'test_student' } });
     fireEvent.change(screen.getByLabelText(/Email address/i), {
-      target: { value: 'arjun@university.edu' },
+      target: { value: 'student@example.com' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
       target: { value: 'very-long-student-pass-15' },
@@ -290,10 +374,10 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
 
     await waitFor(() => {
       expect(authState.signUp.passwordSpy).toHaveBeenCalledWith({
-        emailAddress: 'arjun@university.edu',
+        emailAddress: 'student@example.com',
         password: 'very-long-student-pass-15',
-        username: 'arjunv',
-        firstName: 'Arjun',
+        username: 'test_student',
+        firstName: 'Test',
         lastName: undefined,
       });
     });
@@ -393,10 +477,10 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByLabelText(/First name/i), { target: { value: 'Arjun' } });
-    fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'arjunv' } });
+    fireEvent.change(screen.getByLabelText(/First name/i), { target: { value: 'Test' } });
+    fireEvent.change(screen.getByLabelText(/Username/i), { target: { value: 'test_student' } });
     fireEvent.change(screen.getByLabelText(/Email address/i), {
-      target: { value: 'arjun@university.edu' },
+      target: { value: 'student@example.com' },
     });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
       target: { value: 'very-long-student-pass-15' },
@@ -419,9 +503,10 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
     expect(screen.getByLabelText(/Account email/i)).toBeInTheDocument();
   });
 
-  it('grants Google OAuth / authenticated users dashboard and profile access without a phone number', async () => {
+  it('renders genuine zero counts and empty states when backend records are empty, plus profile and logout', async () => {
     authState.isSignedIn = true;
     authState.primaryPhoneNumber = null;
+    mockBackendApi('empty');
 
     render(
       <MemoryRouter initialEntries={['/login']}>
@@ -433,14 +518,33 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
       await screen.findByText(/Total Coding Sessions/i, {}, { timeout: 8000 })
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clerk UserButton' })).toBeInTheDocument();
+    expect(await screen.findByText(/No activity yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No prediction history yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No coding sessions yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/28 sessions/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Arjun/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /^Profile$/i }));
     expect(
       await screen.findByRole('heading', { name: /^Profile$/i }, { timeout: 8000 })
     ).toBeInTheDocument();
-    expect(screen.getByDisplayValue('arjun.verma@university.edu')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('student@example.com')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
     expect(authState.signOut).toHaveBeenCalledOnce();
+  }, 15000);
+
+  it('surfaces backend API failures transparently instead of falling back to fake data', async () => {
+    authState.isSignedIn = true;
+    mockBackendApi('error');
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Unable to load backend data/i, {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText(/Database unavailable/i)).toBeInTheDocument();
   }, 15000);
 });

@@ -463,7 +463,7 @@ export function SignupPage() {
                 setFirstName(e.target.value);
                 setLocalErrors((prev) => ({ ...prev, firstName: undefined }));
               }}
-              placeholder="Arjun"
+              placeholder="First name"
               icon={<User className="h-4 w-4" />}
               error={localErrors.firstName || errors?.fields?.firstName?.message}
             />
@@ -479,7 +479,7 @@ export function SignupPage() {
                 setUsername(e.target.value);
                 setLocalErrors((prev) => ({ ...prev, username: undefined }));
               }}
-              placeholder="arjun_verma"
+              placeholder="your_username"
               icon={<AtSign className="h-4 w-4" />}
               error={localErrors.username || errors?.fields?.username?.message}
             />
@@ -559,7 +559,7 @@ export function SignupPage() {
                   setFirstName(e.target.value);
                   setLocalErrors((prev) => ({ ...prev, firstName: undefined }));
                 }}
-                placeholder="Arjun"
+                placeholder="First name"
                 icon={<User className="h-4 w-4" />}
                 error={localErrors.firstName || errors?.fields?.firstName?.message}
               />
@@ -570,7 +570,7 @@ export function SignupPage() {
                 autoComplete="family-name"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                placeholder="Verma"
+                placeholder="Last name"
                 icon={<User className="h-4 w-4" />}
                 error={errors?.fields?.lastName?.message}
               />
@@ -586,7 +586,7 @@ export function SignupPage() {
                 setUsername(e.target.value);
                 setLocalErrors((prev) => ({ ...prev, username: undefined }));
               }}
-              placeholder="arjun_verma"
+              placeholder="your_username"
               icon={<AtSign className="h-4 w-4" />}
               error={localErrors.username || errors?.fields?.username?.message}
             />

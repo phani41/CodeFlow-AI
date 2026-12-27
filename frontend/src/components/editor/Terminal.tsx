@@ -59,7 +59,7 @@ export function Terminal({
             </span>
           ) : output ? (
             <span className="inline-flex items-center gap-1 text-[#16A37A]">
-              <CheckCircle2 className="h-3 w-3" /> Simulated run OK
+              <CheckCircle2 className="h-3 w-3" /> Executed
             </span>
           ) : null}
           {onClear && (
@@ -81,7 +81,7 @@ export function Terminal({
               <pre className="whitespace-pre-wrap break-words text-emerald-300">{output}</pre>
             ) : (
               <p className="text-slate-500">
-                Click <span className="text-slate-300">Run Code</span> to preview simulated console output.
+                Click <span className="text-slate-300">Run Code</span> to execute JavaScript in the sandbox container.
               </p>
             )}
             {statusNote && (
@@ -114,7 +114,7 @@ export function Terminal({
                 {error}
               </pre>
             ) : (
-              <p className="text-slate-500">No syntax or simulation errors reported.</p>
+              <p className="text-slate-500">No syntax or runtime errors reported.</p>
             )}
           </div>
         )}

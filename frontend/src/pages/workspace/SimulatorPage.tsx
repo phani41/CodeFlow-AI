@@ -1,174 +1,288 @@
-import { useState } from 'react';
-import { ArrowRight, GitCompareArrows, Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { GitCompare, Loader2, Play, Sparkles } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
-import { workspaceService } from '../../services/mockServices';
+import { WHAT_IF_TEMPLATES } from '../../data/starterTemplates';
+import { codingApi, tutorApi } from '../../services/apiService';
 import { useAppStore } from '../../store/useAppStore';
+import type { WhatIfTemplate } from '../../types/domain';
 import { computeChangedLines } from '../../utils/format';
+import { extractFinalVariableMap, normalizeBackendTrace } from '../../utils/traceMapper';
+
+interface ComparisonResult {
+  originalOutput: string;
+  modifiedOutput: string;
+  originalError?: string;
+  modifiedError?: string;
+  originalStepsCount: number;
+  modifiedStepsCount: number;
+  changedVariables: Array<{ name: string; before: string; after: string }>;
+  executionDifferences: string[];
+  aiExplanation?: string;
+  aiError?: string;
+}
 
 export function SimulatorPage() {
-  const scenarios = workspaceService.getWhatIfScenarios();
-  const addSession = useAppStore((s) => s.addSession);
+  const settings = useAppStore((s) => s.settings);
   const notify = useAppStore((s) => s.notify);
+  const fetchProgress = useAppStore((s) => s.fetchProgress);
 
-  const [scenarioId, setScenarioId] = useState(scenarios[0].id);
-  const active = scenarios.find((s) => s.id === scenarioId) || scenarios[0];
+  const [scenario, setScenario] = useState<WhatIfTemplate>(WHAT_IF_TEMPLATES[0]);
+  const [originalCode, setOriginalCode] = useState(WHAT_IF_TEMPLATES[0].originalCode);
+  const [modifiedCode, setModifiedCode] = useState(WHAT_IF_TEMPLATES[0].modifiedCode);
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [comparison, setComparison] = useState<ComparisonResult | null>(null);
 
-  const [originalCode, setOriginalCode] = useState(active.originalCode);
-  const [modifiedCode, setModifiedCode] = useState(active.modifiedCode);
-  const [compared, setCompared] = useState(true);
+  const diff = useMemo(
+    () => computeChangedLines(originalCode, modifiedCode),
+    [originalCode, modifiedCode]
+  );
 
-  const loadScenario = (id: string) => {
-    const found = scenarios.find((s) => s.id === id);
-    if (!found) return;
-    setScenarioId(found.id);
-    setOriginalCode(found.originalCode);
-    setModifiedCode(found.modifiedCode);
-    setCompared(false);
+  const selectScenario = (next: WhatIfTemplate) => {
+    setScenario(next);
+    setOriginalCode(next.originalCode);
+    setModifiedCode(next.modifiedCode);
+    setComparison(null);
+    setRunError(null);
   };
 
-  const handleCompare = () => {
-    setCompared(true);
-    addSession({
-      id: `sim-${Date.now()}`,
-      title: `What-If: ${active.title}`,
-      kind: 'Simulator',
-      language: 'JavaScript',
-      date: new Date().toISOString(),
-      executionStatus: 'Simulated',
-      traceId: 'trace-loop-boundary',
-      code: modifiedCode,
-      output: active.modifiedOutput,
-    });
-    notify('What-if comparison generated!');
-  };
+  const handleRunComparison = async () => {
+    setRunning(true);
+    setRunError(null);
+    try {
+      const [origRes, modRes] = await Promise.all([
+        codingApi.executeCode({
+          code: originalCode,
+          title: `${scenario.title} (Original)`,
+          kind: 'Simulator',
+          language: 'JavaScript',
+        }),
+        codingApi.executeCode({
+          code: modifiedCode,
+          title: `${scenario.title} (Modified)`,
+          kind: 'Simulator',
+          language: 'JavaScript',
+        }),
+      ]);
 
-  const diff = computeChangedLines(originalCode, modifiedCode);
-  const originalPreview =
-    originalCode === active.originalCode
-      ? active.originalOutput
-      : workspaceService.runDemoCode(originalCode, '[]').output;
-  const modifiedPreview =
-    modifiedCode === active.modifiedCode
-      ? active.modifiedOutput
-      : workspaceService.runDemoCode(modifiedCode, '[]').output;
+      const origSteps = normalizeBackendTrace(origRes.trace, originalCode, origRes.output, origRes.error);
+      const modSteps = normalizeBackendTrace(modRes.trace, modifiedCode, modRes.output, modRes.error);
+      const beforeVars = extractFinalVariableMap(origSteps);
+      const afterVars = extractFinalVariableMap(modSteps);
+
+      const allNames = Array.from(new Set([...Object.keys(beforeVars), ...Object.keys(afterVars)]));
+      const changedVariables = allNames
+        .filter((name) => beforeVars[name] !== afterVars[name])
+        .map((name) => ({
+          name,
+          before: beforeVars[name] ?? '(not bound)',
+          after: afterVars[name] ?? '(not bound)',
+        }));
+
+      const executionDifferences: string[] = [
+        `Original recorded ${origSteps.length} trace step(s); modified recorded ${modSteps.length} step(s).`,
+        origRes.output.trim() === modRes.output.trim()
+          ? 'Console stdout matched across both versions.'
+          : 'Console stdout diverged between original and modified code.',
+      ];
+      if (diff.added.length > 0 || diff.removed.length > 0) {
+        executionDifferences.push(
+          `Edited line(s): ${diff.added.length ? diff.added.join(', ') : diff.removed.join(', ')}.`
+        );
+      }
+
+      let aiExplanation: string | undefined;
+      let aiError: string | undefined;
+      try {
+        const aiRes = await tutorApi.invokeAi('compare', {
+          code: modifiedCode,
+          topic: scenario.title,
+          question: `Compare original output (${origRes.output}) vs modified output (${modRes.output}). Changed lines: ${diff.added.join(', ')}`,
+          trace: modRes.trace.slice(0, 60),
+        });
+        aiExplanation = aiRes.explanation;
+      } catch (err) {
+        aiError = err instanceof Error ? err.message : 'AI explanation service unavailable.';
+      }
+
+      setComparison({
+        originalOutput: origRes.output,
+        modifiedOutput: modRes.output,
+        originalError: origRes.error,
+        modifiedError: modRes.error,
+        originalStepsCount: origSteps.length,
+        modifiedStepsCount: modSteps.length,
+        changedVariables,
+        executionDifferences,
+        aiExplanation,
+        aiError,
+      });
+
+      void fetchProgress();
+      notify('Executed original and modified programs in container.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Side-by-side container execution failed.';
+      setRunError(msg);
+      notify(msg, 'error');
+    } finally {
+      setRunning(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Change One Thing & Observe"
+        eyebrow="What-If Code Experimentation"
         title="What-If Simulator"
-        description="Edit a boundary, condition, or step value side by side and inspect how the outputs and variable paths diverge."
+        description="Edit a single condition, loop boundary, or step increment, then execute both programs side-by-side to observe real output and variable deltas."
         action={
-          <Button onClick={handleCompare}>
-            <GitCompareArrows className="h-4 w-4" /> Run Comparison
+          <Button onClick={() => void handleRunComparison()} disabled={running}>
+            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+            {running ? 'Running Comparison…' : 'Run Comparison'}
           </Button>
         }
       />
 
-      {/* Preset Tabs */}
+      {runError && <ApiErrorBanner title="Comparison execution failed" message={runError} />}
+
       <div className="flex flex-wrap gap-2">
-        {scenarios.map((s) => (
+        {WHAT_IF_TEMPLATES.map((item) => (
           <button
-            key={s.id}
+            key={item.id}
             type="button"
-            onClick={() => loadScenario(s.id)}
+            onClick={() => selectScenario(item)}
             className={`rounded-[10px] border px-3.5 py-2 text-xs font-semibold transition-colors ${
-              s.id === scenarioId
+              item.id === scenario.id
                 ? 'border-[#635BDB] bg-[#EEF0FF] text-[#635BDB]'
                 : 'border-[#E5E7EB] bg-white text-[#64748B] hover:text-[#172033]'
             }`}
           >
-            {s.title}
+            {item.title}
           </button>
         ))}
       </div>
 
-      {/* Side-by-side Editors */}
       <div className="grid gap-4 lg:grid-cols-2">
         <CodeEditor
           value={originalCode}
-          onChange={(val) => {
-            setOriginalCode(val);
-            setCompared(false);
-          }}
-          height="260px"
+          onChange={setOriginalCode}
           filename="original.js"
+          themeMode={settings.editorTheme}
+          fontSize={settings.editorFontSize}
+          height="290px"
           diffRemovedLines={diff.removed}
-          headerRight={<Badge variant="default">Baseline</Badge>}
+          headerRight={<Badge variant="default">Original</Badge>}
         />
         <CodeEditor
           value={modifiedCode}
-          onChange={(val) => {
-            setModifiedCode(val);
-            setCompared(false);
-          }}
-          height="260px"
-          filename="what-if.js"
+          onChange={setModifiedCode}
+          filename="modified.js"
+          themeMode={settings.editorTheme}
+          fontSize={settings.editorFontSize}
+          height="290px"
           diffAddedLines={diff.added}
-          headerRight={<Badge variant="primary">Modified ({diff.added.length} line diff)</Badge>}
+          headerRight={<Badge variant="primary">Modified</Badge>}
         />
       </div>
 
-      {compared && (
-        <div className="space-y-5">
-          {/* Outputs */}
-          <div className="grid gap-4 lg:grid-cols-2">
+      {comparison ? (
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-3">
             <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
-              <p className="text-xs font-bold text-[#64748B]">Original Output (Demo)</p>
-              <pre className="mt-2 rounded-[10px] bg-[#111827] p-3 font-mono text-xs text-slate-200">
-                {originalPreview}
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                  Original Output
+                </p>
+                <Badge variant="default">{comparison.originalStepsCount} steps</Badge>
+              </div>
+              <pre className="rounded-[10px] bg-[#111827] p-3 font-mono text-xs text-slate-200">
+                {comparison.originalError
+                  ? `Error: ${comparison.originalError}`
+                  : comparison.originalOutput || '(no output)'}
               </pre>
             </div>
-            <div className="rounded-[12px] border border-[#635BDB]/30 bg-white p-4 shadow-card">
-              <p className="text-xs font-bold text-[#635BDB]">Modified Output (Demo)</p>
-              <pre className="mt-2 rounded-[10px] bg-[#111827] p-3 font-mono text-xs text-emerald-300">
-                {modifiedPreview}
+
+            <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wide text-[#635BDB]">
+                  Modified Output
+                </p>
+                <Badge variant="primary">{comparison.modifiedStepsCount} steps</Badge>
+              </div>
+              <pre className="rounded-[10px] bg-[#111827] p-3 font-mono text-xs text-emerald-300">
+                {comparison.modifiedError
+                  ? `Error: ${comparison.modifiedError}`
+                  : comparison.modifiedOutput || '(no output)'}
               </pre>
+            </div>
+
+            <div className="rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card">
+              <div className="mb-2 flex items-center gap-2">
+                <GitCompare className="h-4 w-4 text-[#635BDB]" />
+                <p className="text-xs font-bold uppercase tracking-wide text-[#172033]">
+                  Changed Final Variables
+                </p>
+              </div>
+              {comparison.changedVariables.length === 0 ? (
+                <p className="rounded-lg bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
+                  No final variable bindings differed between the two runs.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {comparison.changedVariables.map((item) => (
+                    <div
+                      key={item.name}
+                      className="flex items-center justify-between rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2 text-xs"
+                    >
+                      <code className="font-mono font-semibold text-[#635BDB]">{item.name}</code>
+                      <span className="font-mono text-[#172033]">
+                        {item.before} &rarr; <strong className="text-[#16A37A]">{item.after}</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Changed Variables & Execution Differences */}
-          <div className="grid gap-4 lg:grid-cols-12">
-            <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card lg:col-span-5">
-              <h2 className="text-sm font-bold text-[#172033]">Changed Variables</h2>
-              <div className="mt-3 divide-y divide-[#E5E7EB]">
-                {active.changedVariables.map((item) => (
-                  <div
-                    key={item.name}
-                    className="flex items-center justify-between gap-2 py-2.5 font-mono text-xs"
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card">
+              <h2 className="mb-3 text-sm font-bold text-[#172033]">Measured Execution Differences</h2>
+              <ul className="space-y-2 text-xs text-[#64748B]">
+                {comparison.executionDifferences.map((line) => (
+                  <li
+                    key={line}
+                    className="flex items-start gap-2 rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] p-2.5"
                   >
-                    <span className="font-semibold text-[#635BDB]">{item.name}</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[#64748B]">{item.before}</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-[#64748B]" />
-                      <span className="font-bold text-[#16A37A]">{item.after}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card lg:col-span-7">
-              <h2 className="text-sm font-bold text-[#172033]">Execution Differences</h2>
-              <ul className="mt-3 space-y-2 text-xs text-[#64748B]">
-                {active.executionDifferences.map((d) => (
-                  <li key={d} className="rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] p-2.5">
-                    {d}
+                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#635BDB]" />
+                    <span>{line}</span>
                   </li>
                 ))}
               </ul>
+            </section>
 
-              <div className="mt-4 rounded-[10px] border border-[#635BDB]/20 bg-[#EEF0FF]/60 p-3.5 text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-[#635BDB]">
-                  <Sparkles className="h-4 w-4" /> Explanation
-                </div>
-                <p className="mt-1 leading-relaxed text-[#172033]">{active.explanation}</p>
+            <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card">
+              <div className="mb-2 flex items-center gap-2 text-sm font-bold text-[#172033]">
+                <Sparkles className="h-4 w-4 text-[#635BDB]" />
+                AI Comparison Summary
               </div>
+              {comparison.aiError ? (
+                <ApiErrorBanner title="AI Service Unavailable" message={comparison.aiError} />
+              ) : (
+                <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#64748B]">
+                  {comparison.aiExplanation || 'No AI explanation returned for this comparison.'}
+                </p>
+              )}
             </section>
           </div>
+        </div>
+      ) : (
+        <div className="rounded-[12px] border border-dashed border-[#E5E7EB] bg-white p-6 text-center text-xs text-[#64748B]">
+          Click <strong>Run Comparison</strong> to execute both scripts in Docker and inspect real runtime outputs and variable diffs.
         </div>
       )}
     </div>

@@ -1,16 +1,18 @@
-import { useState } from 'react';
-import { BrainCircuit, Search, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { BrainCircuit, Loader2, RefreshCw } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { MisconceptionCard } from '../../features/misconceptions/MisconceptionCard';
+import { assessmentApi, tutorApi } from '../../services/apiService';
 import { useAppStore } from '../../store/useAppStore';
-import type { MisconceptionCategory } from '../../types/domain';
-import { cn } from '../../utils/cn';
+import type { AiTaskResponse, MisconceptionCategory } from '../../types/domain';
 
-const CATEGORIES: Array<{ id: 'all' | MisconceptionCategory; label: string }> = [
-  { id: 'all', label: 'All' },
+const FILTERS: { id: 'all' | MisconceptionCategory; label: string }[] = [
+  { id: 'all', label: 'All Concepts' },
   { id: 'loops', label: 'Loops' },
   { id: 'variables', label: 'Variables' },
   { id: 'conditions', label: 'Conditions' },
@@ -20,98 +22,131 @@ const CATEGORIES: Array<{ id: 'all' | MisconceptionCategory; label: string }> = 
 
 export function MisconceptionsPage() {
   const misconceptions = useAppStore((s) => s.misconceptions);
-  const updateStatus = useAppStore((s) => s.updateMisconceptionStatus);
+  const loadingMis = useAppStore((s) => Boolean(s.loading.misconceptions));
+  const misError = useAppStore((s) => s.errors.misconceptions);
+  const fetchMisconceptions = useAppStore((s) => s.fetchMisconceptions);
+  const updateMisconceptionStatus = useAppStore((s) => s.updateMisconceptionStatus);
   const notify = useAppStore((s) => s.notify);
 
   const [category, setCategory] = useState<'all' | MisconceptionCategory>('all');
-  const [query, setQuery] = useState('');
   const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [scanSummary, setScanSummary] = useState<AiTaskResponse | null>(null);
 
-  const filtered = misconceptions.filter((item) => {
-    const matchCategory = category === 'all' || item.category === category;
-    const q = query.trim().toLowerCase();
-    const matchQuery =
-      !q ||
-      item.title.toLowerCase().includes(q) ||
-      item.description.toLowerCase().includes(q) ||
-      item.category.toLowerCase().includes(q);
-    return matchCategory && matchQuery;
-  });
+  useEffect(() => {
+    void fetchMisconceptions();
+  }, [fetchMisconceptions]);
 
-  const handleScan = () => {
+  const filtered = useMemo(
+    () =>
+      category === 'all'
+        ? misconceptions
+        : misconceptions.filter((item) => item.category === category),
+    [misconceptions, category]
+  );
+
+  const handleScanAttempts = async () => {
     setScanning(true);
-    window.setTimeout(() => {
+    setScanError(null);
+    try {
+      const predPage = await assessmentApi.listPredictions(30);
+      const historyPayload = predPage.items.map((p) => ({
+        title: p.title,
+        correct: p.correct,
+        concepts: p.concepts?.length ? p.concepts : [p.concept],
+      }));
+      const res = await tutorApi.invokeAi('misconceptions', {
+        history: historyPayload,
+      });
+      setScanSummary(res);
+      notify('Completed misconception analysis from recorded prediction history.', 'info');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to analyze prediction attempts.';
+      setScanError(msg);
+      notify(msg, 'error');
+    } finally {
       setScanning(false);
-      notify('Reviewed demo attempts — misconception signals are up to date.', 'info');
-    }, 650);
+    }
+  };
+
+  const handleStatusChange = async (id: string, status: 'Needs Review' | 'Improving' | 'Resolved') => {
+    try {
+      await updateMisconceptionStatus(id, status);
+      notify(`Updated misconception status to ${status}.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to update misconception.', 'error');
+    }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Evidence-Based Signals"
+        eyebrow="Concept Gap Diagnostics"
         title="Misconception Detector"
-        description="Inspect recurring reasoning gaps gathered across sample prediction attempts and bug replays."
+        description="Review misconception signals saved in your account and analyze repeated patterns across your real prediction attempts."
         action={
-          <Button onClick={handleScan} disabled={scanning}>
-            <Sparkles className="h-4 w-4" />
-            {scanning ? 'Analyzing Attempts…' : 'Analyze Recent Attempts'}
+          <Button variant="outline" onClick={() => void handleScanAttempts()} disabled={scanning}>
+            {scanning ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            {scanning ? 'Analyzing Attempts…' : 'Analyze Prediction History'}
           </Button>
         }
       />
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col gap-3 rounded-[12px] border border-[#E5E7EB] bg-white p-4 shadow-card md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap gap-1.5">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => setCategory(cat.id)}
-              className={cn(
-                'rounded-[10px] px-3 py-1.5 text-xs font-semibold transition-colors',
-                category === cat.id
-                  ? 'bg-[#635BDB] text-white'
-                  : 'bg-[#F8FAFC] text-[#64748B] hover:bg-[#EEF0FF] hover:text-[#635BDB]'
-              )}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+      {(misError || scanError) && (
+        <ApiErrorBanner
+          message={scanError || misError || 'Unable to load misconception records.'}
+          onRetry={() => void fetchMisconceptions()}
+        />
+      )}
 
-        <div className="relative w-full md:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search misconceptions…"
-            aria-label="Search misconceptions"
-            className="h-9 w-full rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] pl-9 pr-3 text-xs text-[#172033] outline-none focus:border-[#635BDB] focus:bg-white"
-          />
-        </div>
+      {scanSummary && (
+        <section className="rounded-[12px] border border-[#635BDB]/25 bg-[#EEF0FF]/45 p-4 shadow-card">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#635BDB]">AI Diagnostic Signal Summary</span>
+            {scanSummary.mode === 'local_retrieval' && (
+              <Badge variant="default">Pattern Analysis (No LLM Key)</Badge>
+            )}
+          </div>
+          {scanSummary.explanation && (
+            <p className="text-xs leading-relaxed text-[#172033]">{scanSummary.explanation}</p>
+          )}
+          {scanSummary.evidence && scanSummary.evidence.length > 0 && (
+            <ul className="mt-2 space-y-1 text-xs text-[#64748B]">
+              {scanSummary.evidence.map((ev) => (
+                <li key={ev}>• {ev}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {FILTERS.map((f) => {
+          const active = category === f.id;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setCategory(f.id)}
+              className={`rounded-[10px] border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                active
+                  ? 'border-[#635BDB] bg-[#EEF0FF] text-[#635BDB]'
+                  : 'border-[#E5E7EB] bg-white text-[#64748B] hover:text-[#172033]'
+              }`}
+            >
+              {f.label}
+            </button>
+          );
+        })}
       </div>
 
-      {scanning ? (
+      {loadingMis && misconceptions.length === 0 ? (
         <LoadingSkeleton rows={4} />
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon={<BrainCircuit className="h-5 w-5" />}
-          title="No matching misconceptions"
-          description="Try clearing your search query or switching back to All categories."
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setCategory('all');
-                setQuery('');
-              }}
-            >
-              Reset Filters
-            </Button>
-          }
+          icon={<BrainCircuit className="h-6 w-6" />}
+          title="No misconceptions recorded for this filter"
+          description="Submit output predictions and run code to log learning signals, or click Analyze Prediction History above."
         />
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
@@ -119,10 +154,7 @@ export function MisconceptionsPage() {
             <MisconceptionCard
               key={item.id}
               item={item}
-              onStatusChange={(id, status) => {
-                updateStatus(id, status);
-                notify(`Updated status to "${status}".`);
-              }}
+              onStatusChange={(id, status) => void handleStatusChange(id, status)}
             />
           ))}
         </div>

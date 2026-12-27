@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useClerk, useUser } from '@clerk/react';
-import { Bell, Download, KeyRound, Monitor, RotateCcw, Shield } from 'lucide-react';
+import { Bell, Download, KeyRound, Monitor, Shield } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { Modal } from '../../components/ui/Modal';
+import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { useAppStore } from '../../store/useAppStore';
 
 export function SettingsPage() {
@@ -12,13 +12,26 @@ export function SettingsPage() {
   const { openUserProfile } = useClerk();
   const settings = useAppStore((s) => s.settings);
   const profile = useAppStore((s) => s.profile);
-  const updateSettings = useAppStore((s) => s.updateSettings);
-  const resetDemoState = useAppStore((s) => s.resetDemoState);
+  const settingsError = useAppStore((s) => s.errors.settings);
+  const hydrateCoreWorkspace = useAppStore((s) => s.hydrateCoreWorkspace);
+  const saveSettings = useAppStore((s) => s.saveSettings);
   const notify = useAppStore((s) => s.notify);
 
-  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
 
-  const handleExportDemoData = () => {
+  const handlePatchSettings = async (key: string, patch: Parameters<typeof saveSettings>[0], message: string) => {
+    setSavingKey(key);
+    try {
+      await saveSettings(patch);
+      notify(message);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to save setting.', 'error');
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const handleExportProfileJson = () => {
     const payload = JSON.stringify(
       { profile, settings, exportedAt: new Date().toISOString() },
       null,
@@ -28,10 +41,10 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'codeflow-ai-profile-export.json';
+    link.download = 'codeflow-ai-account-preferences.json';
     link.click();
     URL.revokeObjectURL(url);
-    notify('Exported learning profile & settings JSON.');
+    notify('Exported account profile and preferences JSON.');
   };
 
   return (
@@ -42,8 +55,11 @@ export function SettingsPage() {
         description="Configure code editor theme, execution replay speed, notification alerts, and Clerk security controls."
       />
 
+      {settingsError && (
+        <ApiErrorBanner message={settingsError} onRetry={() => void hydrateCoreWorkspace()} />
+      )}
+
       <div className="grid gap-5 lg:grid-cols-2">
-        {/* Theme & Editor Preferences */}
         <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card">
           <div className="mb-4 flex items-center gap-2.5">
             <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[#EEF0FF] text-[#635BDB]">
@@ -73,13 +89,15 @@ export function SettingsPage() {
               </div>
               <select
                 aria-label="Code Editor Theme"
+                disabled={savingKey === 'theme'}
                 value={settings.editorTheme}
-                onChange={(e) => {
-                  updateSettings({
-                    editorTheme: e.target.value as 'dark' | 'midnight' | 'light',
-                  });
-                  notify('Editor theme updated.');
-                }}
+                onChange={(e) =>
+                  void handlePatchSettings(
+                    'theme',
+                    { editorTheme: e.target.value as 'dark' | 'midnight' | 'light' },
+                    'Editor theme updated.'
+                  )
+                }
                 className="h-9 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#172033]"
               >
                 <option value="dark">Dark (#111827)</option>
@@ -95,11 +113,15 @@ export function SettingsPage() {
               </div>
               <select
                 aria-label="Editor Font Size"
+                disabled={savingKey === 'font'}
                 value={settings.editorFontSize}
-                onChange={(e) => {
-                  updateSettings({ editorFontSize: Number(e.target.value) });
-                  notify('Editor font size saved.');
-                }}
+                onChange={(e) =>
+                  void handlePatchSettings(
+                    'font',
+                    { editorFontSize: Number(e.target.value) },
+                    'Editor font size saved.'
+                  )
+                }
                 className="h-9 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#172033]"
               >
                 <option value={12}>12px</option>
@@ -116,11 +138,15 @@ export function SettingsPage() {
               </div>
               <select
                 aria-label="Default Replay Speed"
+                disabled={savingKey === 'speed'}
                 value={settings.defaultReplaySpeed}
-                onChange={(e) => {
-                  updateSettings({ defaultReplaySpeed: Number(e.target.value) });
-                  notify('Replay speed preference saved.');
-                }}
+                onChange={(e) =>
+                  void handlePatchSettings(
+                    'speed',
+                    { defaultReplaySpeed: Number(e.target.value) },
+                    'Replay speed preference saved.'
+                  )
+                }
                 className="h-9 rounded-[10px] border border-[#E5E7EB] bg-white px-3 text-xs font-semibold text-[#172033]"
               >
                 <option value={1400}>0.5x Slow</option>
@@ -131,7 +157,6 @@ export function SettingsPage() {
           </div>
         </section>
 
-        {/* Notification Preferences */}
         <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card">
           <div className="mb-4 flex items-center gap-2.5">
             <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[#EEF0FF] text-[#635BDB]">
@@ -159,7 +184,7 @@ export function SettingsPage() {
                 {
                   key: 'weeklyDigest',
                   title: 'Weekly Progress Digest',
-                  desc: 'Summary of sessions, accuracy lift, and completed topics.',
+                  desc: 'Summary of sessions, accuracy changes, and completed topics.',
                 },
                 {
                   key: 'newExercises',
@@ -181,15 +206,19 @@ export function SettingsPage() {
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={(e) => {
-                      updateSettings({
-                        notifications: {
-                          ...settings.notifications,
-                          [item.key]: e.target.checked,
+                    disabled={savingKey === item.key}
+                    onChange={(e) =>
+                      void handlePatchSettings(
+                        item.key,
+                        {
+                          notifications: {
+                            ...settings.notifications,
+                            [item.key]: e.target.checked,
+                          },
                         },
-                      });
-                      notify('Notification preference updated.');
-                    }}
+                        'Notification preference updated.'
+                      )
+                    }
                     className="h-4 w-4 accent-[#635BDB]"
                   />
                 </label>
@@ -199,7 +228,6 @@ export function SettingsPage() {
         </section>
       </div>
 
-      {/* Account Settings */}
       <section className="rounded-[12px] border border-[#E5E7EB] bg-white p-5 shadow-card">
         <div className="mb-4 flex items-center gap-2.5">
           <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-[#ECFDF5] text-[#16A37A]">
@@ -208,7 +236,7 @@ export function SettingsPage() {
           <div>
             <h2 className="text-sm font-bold text-[#172033]">Account & Security (Clerk)</h2>
             <p className="text-xs text-[#64748B]">
-              Signed in via Clerk as {user?.primaryEmailAddress?.emailAddress || profile.email}
+              Signed in via Clerk as {user?.primaryEmailAddress?.emailAddress || profile.email || 'Student'}
             </p>
           </div>
         </div>
@@ -217,41 +245,11 @@ export function SettingsPage() {
           <Button variant="outline" onClick={() => openUserProfile()}>
             <KeyRound className="h-4 w-4" /> Manage Security & Password in Clerk
           </Button>
-          <Button variant="outline" onClick={handleExportDemoData}>
+          <Button variant="outline" onClick={handleExportProfileJson}>
             <Download className="h-4 w-4" /> Export Preferences JSON
-          </Button>
-          <Button variant="danger" onClick={() => setResetModalOpen(true)}>
-            <RotateCcw className="h-4 w-4" /> Reset Learning Data
           </Button>
         </div>
       </section>
-
-      <Modal
-        open={resetModalOpen}
-        onClose={() => setResetModalOpen(false)}
-        title="Reset Learning Demo Data?"
-        description="This restores sample sessions, predictions, tutor conversations, and learning progress back to starter defaults while keeping you signed into Clerk."
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setResetModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                resetDemoState();
-                setResetModalOpen(false);
-              }}
-            >
-              Confirm Reset
-            </Button>
-          </>
-        }
-      >
-        <p className="text-xs leading-relaxed text-[#64748B]">
-          Your Clerk authentication session will stay active; only local CodeFlow AI practice records will reset.
-        </p>
-      </Modal>
     </div>
   );
 }

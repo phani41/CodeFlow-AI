@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BookOpen, Check, Copy, Send, Sparkles } from 'lucide-react';
 import type { TutorMessage } from '../../types/domain';
-import { SUGGESTED_TUTOR_QUESTIONS } from '../../data/mockTutor';
+import { SUGGESTED_TUTOR_QUESTIONS } from '../../data/starterTemplates';
 import { formatShortTime } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { Button } from '../../components/ui/Button';
@@ -11,6 +11,11 @@ interface AIChatProps {
   busy: boolean;
   onSend: (question: string) => void;
   onCopySuccess?: () => void;
+}
+
+function formatSourceLabel(src: string | { source?: string; topic?: string }): string {
+  if (typeof src === 'string') return src;
+  return src.source || src.topic || 'Reference';
 }
 
 export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
@@ -28,7 +33,7 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // Clipboard fallback ignored if blocked in test/sandbox
+      // Clipboard fallback ignored if blocked in headless environment
     }
     setCopiedId(id);
     onCopySuccess?.();
@@ -45,12 +50,12 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
           <div>
             <h2 className="text-sm font-bold text-[#172033]">CodeFlow AI Tutor</h2>
             <p className="text-[11px] text-[#64748B]">
-              Simulated demo responses grounded in JavaScript learning notes
+              Grounded in LangGraph agents and ChromaDB programming notes
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-[#F3F1FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#635BDB]">
-          Demo Mode
+        <span className="rounded-full bg-[#EEF0FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#635BDB]">
+          LangGraph AI
         </span>
       </div>
 
@@ -62,7 +67,7 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
             </div>
             <h3 className="mt-3 text-base font-bold text-[#172033]">Ask anything about your code</h3>
             <p className="mt-1 max-w-md text-xs text-[#64748B]">
-              Choose a suggested prompt below or attach a code snippet on the right for context-aware demo explanations.
+              Choose a suggested prompt below or attach a code snippet on the right for persisted AI guidance.
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               {SUGGESTED_TUTOR_QUESTIONS.map((q) => (
@@ -80,6 +85,8 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
         ) : (
           messages.map((msg) => {
             const isStudent = msg.role === 'student';
+            const msgTime = msg.createdAt || msg.timestamp || '';
+            const sourceLabels = (msg.sources ?? []).map(formatSourceLabel).filter(Boolean);
             return (
               <div
                 key={msg.id}
@@ -95,7 +102,7 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
                 >
                   <div className="mb-1 flex items-center justify-between gap-4 text-[11px] opacity-80">
                     <span className="font-semibold">{isStudent ? 'You' : 'CodeFlow AI Tutor'}</span>
-                    <span>{formatShortTime(msg.timestamp)}</span>
+                    {msgTime && <span>{formatShortTime(msgTime)}</span>}
                   </div>
                   <p className="whitespace-pre-wrap text-xs leading-relaxed sm:text-[13px]">
                     {msg.content}
@@ -110,16 +117,21 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
                   {!isStudent && (
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#64748B]">
-                        {msg.sources && msg.sources.length > 0 && (
+                        {sourceLabels.length > 0 && (
                           <>
                             <BookOpen className="h-3 w-3 text-[#635BDB]" />
-                            <span>Notes: {msg.sources.join(', ')}</span>
+                            <span>Notes: {sourceLabels.join(', ')}</span>
                           </>
                         )}
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleCopy(msg.id, `${msg.content}${msg.codeSnippet ? `\n\n${msg.codeSnippet}` : ''}`)}
+                        onClick={() =>
+                          handleCopy(
+                            msg.id,
+                            `${msg.content}${msg.codeSnippet ? `\n\n${msg.codeSnippet}` : ''}`
+                          )
+                        }
                         className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-[#64748B] hover:bg-white hover:text-[#172033]"
                       >
                         {copiedId === msg.id ? (
@@ -145,7 +157,7 @@ export function AIChat({ messages, busy, onSend, onCopySuccess }: AIChatProps) {
             <span className="h-2 w-2 animate-bounce rounded-full bg-[#635BDB]" />
             <span className="h-2 w-2 animate-bounce rounded-full bg-[#635BDB] [animation-delay:0.15s]" />
             <span className="h-2 w-2 animate-bounce rounded-full bg-[#8B7CF6] [animation-delay:0.3s]" />
-            <span>Generating demo tutor response…</span>
+            <span>Querying CodeFlow AI Tutor…</span>
           </div>
         )}
       </div>

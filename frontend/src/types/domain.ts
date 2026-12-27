@@ -4,9 +4,11 @@ export type LanguageOption = 'JavaScript' | 'Python' | 'TypeScript';
 
 export interface UserProfile {
   id: string;
+  clerkUserId?: string;
   name: string;
   email: string;
   avatarInitials: string;
+  avatarUrl?: string | null;
   bio: string;
   experience: ExperienceLevel;
   preferredLanguage: LanguageOption;
@@ -37,9 +39,10 @@ export interface NotificationItem {
   read: boolean;
   link: string;
   kind: 'insight' | 'achievement' | 'reminder';
+  createdAt?: string;
 }
 
-export interface SampleProgram {
+export interface StarterProgram {
   id: string;
   filename: string;
   title: string;
@@ -47,11 +50,51 @@ export interface SampleProgram {
   description: string;
   code: string;
   defaultInput: string;
-  simulatedOutput: string;
-  simulatedError?: string;
-  traceId: string;
   concepts: string[];
-  insights: string[];
+}
+
+export interface SavedSnippet {
+  id: string;
+  title: string;
+  filename: string;
+  language: LanguageOption;
+  code: string;
+  defaultInput: string;
+  isDraft: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TraceEventDto {
+  step: number;
+  kind: string;
+  line?: number;
+  name?: string;
+  value?: unknown;
+  iteration?: number;
+  variables?: Record<string, unknown>;
+  callStack?: string[];
+}
+
+export interface BackendExecutionTrace {
+  id: string;
+  sessionId: string | null;
+  title: string;
+  language: LanguageOption;
+  code: string;
+  steps: TraceEventDto[];
+  truncated: boolean;
+  createdAt: string;
+}
+
+export interface ExecuteCodeResponse {
+  ok: boolean;
+  output: string;
+  error?: string;
+  trace: TraceEventDto[];
+  truncated: boolean;
+  sessionId: string;
+  traceId: string;
 }
 
 export type TraceEventKind =
@@ -92,23 +135,24 @@ export interface ExecutionTraceDataset {
   title: string;
   language: LanguageOption;
   code: string;
+  createdAt?: string;
+  truncated?: boolean;
   steps: TraceStep[];
 }
 
-export interface PredictionChallenge {
+export interface PredictionPrompt {
   id: string;
   title: string;
   difficulty: 'Beginner' | 'Intermediate';
   concept: string;
   code: string;
-  expectedOutput: string;
-  explanation: string;
-  traceId: string;
 }
 
 export interface PredictionRecord {
   id: string;
   challengeId: string;
+  sessionId?: string | null;
+  traceId?: string | null;
   title: string;
   code: string;
   userPrediction: string;
@@ -117,6 +161,8 @@ export interface PredictionRecord {
   concept: string;
   createdAt: string;
   explanation: string;
+  concepts?: string[];
+  trace?: TraceEventDto[];
 }
 
 export interface TutorMessage {
@@ -124,8 +170,9 @@ export interface TutorMessage {
   role: 'student' | 'assistant';
   content: string;
   codeSnippet?: string;
-  timestamp: string;
-  sources?: string[];
+  timestamp?: string;
+  createdAt?: string;
+  sources?: Array<string | { source?: string; topic?: string }>;
 }
 
 export interface TutorConversation {
@@ -140,6 +187,7 @@ export type MisconceptionCategory = 'loops' | 'variables' | 'conditions' | 'func
 
 export interface MisconceptionItem {
   id: string;
+  slug?: string;
   title: string;
   category: MisconceptionCategory;
   description: string;
@@ -147,47 +195,34 @@ export interface MisconceptionItem {
   frequency: number;
   status: 'Needs Review' | 'Improving' | 'Resolved';
   evidence: {
-    attemptTitle: string;
-    codeSnippet: string;
-    studentExpectation: string;
-    actualBehavior: string;
+    attemptTitle?: string;
+    codeSnippet?: string;
+    studentExpectation?: string;
+    actualBehavior?: string;
   }[];
   recommendedExercises: {
     id: string;
     title: string;
-    topicId: string;
+    topicId?: string;
   }[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
-export interface WhatIfScenario {
+export interface WhatIfTemplate {
   id: string;
   title: string;
   description: string;
   originalCode: string;
   modifiedCode: string;
-  originalOutput: string;
-  modifiedOutput: string;
-  changedVariables: {
-    name: string;
-    before: string;
-    after: string;
-  }[];
-  executionDifferences: string[];
-  explanation: string;
 }
 
-export interface BugReplayScenario {
+export interface BugReplayTemplate {
   id: string;
   title: string;
   bugType: string;
   incorrectCode: string;
   correctedCode: string;
-  errorHighlightLine: number;
-  incorrectOutput: string;
-  correctedOutput: string;
-  explanation: string;
-  buggySteps: TraceStep[];
-  fixedSteps: TraceStep[];
 }
 
 export type TestCaseCategory = 'normal' | 'boundary' | 'edge' | 'invalid';
@@ -201,13 +236,24 @@ export interface GeneratedTestCase {
   actualOutput?: string;
   status: 'pending' | 'pass' | 'fail';
   rationale: string;
+  expectedVerified?: boolean;
 }
 
-export interface TestSuitePreset {
+export interface TestSuiteTemplate {
+  id: string;
+  title: string;
+  code: string;
+}
+
+export interface TestRunRecord {
   id: string;
   title: string;
   code: string;
   cases: GeneratedTestCase[];
+  passedCount: number;
+  failedCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface LearningExercise {
@@ -220,6 +266,7 @@ export interface LearningExercise {
 
 export interface LearningTopic {
   id: string;
+  slug?: string;
   title: string;
   description: string;
   difficulty: ExperienceLevel;
@@ -231,6 +278,8 @@ export interface LearningTopic {
 
 export interface KnowledgeResource {
   id: string;
+  slug?: string;
+  topic?: string;
   title: string;
   category: 'Fundamentals' | 'Control Flow' | 'Functions' | 'Data Structures' | 'Debugging';
   summary: string;
@@ -243,14 +292,107 @@ export interface KnowledgeResource {
 export interface SessionHistoryItem {
   id: string;
   title: string;
-  kind: 'Playground' | 'Prediction' | 'Bug Replay' | 'Simulator';
+  kind: 'Playground' | 'Prediction' | 'Bug Replay' | 'Simulator' | 'Visualizer';
   language: LanguageOption;
-  date: string;
-  predictionResult?: 'Correct' | 'Incorrect' | 'Not Predicted';
+  createdAt: string;
+  updatedAt?: string;
+  predictionResult?: 'Correct' | 'Incorrect' | 'Not Predicted' | null;
   executionStatus: 'Completed' | 'Runtime Error' | 'Simulated';
   traceId?: string;
+  metadata?: Record<string, unknown>;
   code: string;
-  output: string;
+  input?: unknown[];
+  output: string | null;
+  errorMessage?: string | null;
+}
+
+export interface WeeklyActivityPoint {
+  day: string;
+  date?: string;
+  sessions: number;
+  predictions: number;
+}
+
+export interface MonthlyActivityPoint {
+  period: string;
+  sessions: number;
+  predictions: number;
+}
+
+export interface AccuracyTrendPoint {
+  period: string;
+  accuracy: number;
+  count: number;
+}
+
+export interface TopicMasteryPoint {
+  topic: string;
+  mastery: number;
+  completed: number;
+}
+
+export interface MistakeTrendPoint {
+  week: string;
+  incorrectPredictions: number;
+  activeSignals: number;
+}
+
+export interface ConceptStrengthItem {
+  concept: string;
+  accuracy: number;
+  attempts: number;
+}
+
+export interface ConceptImprovementItem {
+  concept: string;
+  accuracy: number;
+  reason: string;
+}
+
+export interface ProgressSummary {
+  totalSessions: number;
+  completedExercises: number;
+  totalPredictions: number;
+  correctPredictions: number;
+  predictionAccuracy: number;
+  activeMisconceptions: number;
+  totalAiInteractions: number;
+  streakDays: number;
+  weeklyActivity: WeeklyActivityPoint[];
+  monthlyActivity: MonthlyActivityPoint[];
+  accuracyTrend: AccuracyTrendPoint[];
+  topicMastery: TopicMasteryPoint[];
+  mistakeTrend: MistakeTrendPoint[];
+  strongConcepts: ConceptStrengthItem[];
+  improvementConcepts: ConceptImprovementItem[];
+  topics: LearningTopic[];
+}
+
+export interface AiTaskResponse {
+  mode?: 'llm' | 'local_retrieval' | string;
+  explanation?: string;
+  confidence?: number;
+  evidence?: string[];
+  sources?: Array<string | { source?: string; topic?: string }>;
+  suggestions?: string[];
+  concepts?: string[];
+  tests?: Array<{
+    category?: string;
+    label?: string;
+    input?: unknown;
+    expected?: unknown;
+    rationale?: string;
+    expectedVerified?: boolean;
+  }>;
+  agents_invoked?: string[];
+  retrieval_used?: boolean;
+  errors?: string[];
+}
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
 }
 
 export interface ToastMessage {
