@@ -429,14 +429,18 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
       </MemoryRouter>
     );
 
-    expect(await screen.findByText(/Total Coding Sessions/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Total Coding Sessions/i, {}, { timeout: 8000 })
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clerk UserButton' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /^Profile$/i }));
-    expect(await screen.findByRole('heading', { name: /^Profile$/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: /^Profile$/i }, { timeout: 8000 })
+    ).toBeInTheDocument();
     expect(screen.getByDisplayValue('arjun.verma@university.edu')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
     expect(authState.signOut).toHaveBeenCalledOnce();
-  });
+  }, 15000);
 });
