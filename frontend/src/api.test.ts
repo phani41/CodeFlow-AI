@@ -29,7 +29,9 @@ describe('Clerk frontend API client', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ error: { code: 'forbidden', message: 'Access denied' } }), { status: 403 })
     );
-    await expect(apiRequest('/api/sessions/1')).rejects.toMatchObject<Partial<ApiError>>({
+    const rejected = await apiRequest('/api/sessions/1').catch((error: unknown) => error);
+    expect(rejected).toBeInstanceOf(ApiError);
+    expect(rejected).toMatchObject({
       status: 403,
       code: 'forbidden',
       message: 'Access denied',

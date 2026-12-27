@@ -212,6 +212,9 @@ describe('CodeFlow AI with redesigned Clerk authentication', () => {
     fireEvent.change(screen.getByLabelText(/Email address/i), {
       target: { value: 'arjun@university.edu' },
     });
+    expect(screen.getByLabelText(/Country code/i)).toHaveValue('+91');
+    fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '9876543210' } });
+    expect(screen.getByText('+919876543210')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Phone number/i), { target: { value: '+15551234567' } });
     fireEvent.change(screen.getByLabelText(/^Password$/i), {
       target: { value: 'very-long-student-pass-15' },

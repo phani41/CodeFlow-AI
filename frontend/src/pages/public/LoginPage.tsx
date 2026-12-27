@@ -77,15 +77,51 @@ export function LoginPage() {
     }
   };
 
+  const formatMfaDeliveryError = (error: { code?: string; message?: string; longMessage?: string }) => {
+    const rawMessage = error.longMessage || error.message || 'Unable to send verification code.';
+    const lower = `${error.code ?? ''} ${rawMessage}`.toLowerCase();
+    if (
+      lower.includes('country') ||
+      lower.includes('sms') ||
+      lower.includes('phone') ||
+      lower.includes('deliver') ||
+      lower.includes('allowlist')
+    ) {
+      return `${rawMessage} Enable your country code (such as India +91) in Clerk Dashboard -> User & Authentication -> SMS Allowlist, or choose another verification method.`;
+    }
+    return rawMessage;
+  };
+
+  const sendSecondFactorCode = async (strategy: 'email_code' | 'phone_code') => {
+    if (!signIn) return;
+    setLocalErrors({});
+    try {
+      const result =
+        strategy === 'phone_code'
+          ? await signIn.mfa.sendPhoneCode()
+          : await signIn.mfa.sendEmailCode();
+      const sendError = result?.error as
+        | { code?: string; message?: string; longMessage?: string }
+        | null
+        | undefined;
+      if (sendError) {
+        setLocalErrors({ global: formatMfaDeliveryError(sendError) });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to send verification code.';
+      setLocalErrors({ global: message });
+    }
+  };
+
   const prepareSecondFactorIfNeeded = async () => {
     if (!signIn) return;
     const factors = signIn.supportedSecondFactors || [];
     if (factors.some((f) => f.strategy === 'email_code')) {
       setMfaStrategy('email_code');
-      await signIn.mfa.sendEmailCode();
+      await sendSecondFactorCode('email_code');
     } else if (factors.some((f) => f.strategy === 'phone_code')) {
       setMfaStrategy('phone_code');
-      await signIn.mfa.sendPhoneCode();
+      await sendSecondFactorCode('phone_code');
     } else if (factors.some((f) => f.strategy === 'totp')) {
       setMfaStrategy('totp');
     } else if (factors.some((f) => f.strategy === 'backup_code')) {
@@ -260,11 +296,7 @@ export function LoginPage() {
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={() =>
-                  mfaStrategy === 'phone_code'
-                    ? signIn.mfa.sendPhoneCode()
-                    : signIn.mfa.sendEmailCode()
-                }
+                onClick={() => void sendSecondFactorCode(mfaStrategy)}
                 className="font-semibold text-[#635BDB] hover:underline"
               >
                 Resend code
