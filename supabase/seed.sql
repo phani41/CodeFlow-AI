@@ -1,21 +1,23 @@
 -- Idempotent seed data for CodeFlow AI learning curriculum (9 topics, 20 exercises)
 -- and curated knowledge base (8 resources).
 
-insert into public.learning_topics (slug, title, description, difficulty, sort_order, is_recommended_default)
+insert into public.learning_topics (slug, title, description, category, difficulty, language, sort_order, is_recommended_default)
 values
-  ('variables', 'Variables and Data Types', 'Understand const vs let bindings, primitives, undefined, and value copies.', 'Beginner', 1, false),
-  ('operators', 'Operators', 'Master arithmetic, modulo %, strict equality ===, and short-circuit logical operators.', 'Beginner', 2, false),
-  ('conditions', 'Conditional Statements', 'Evaluate truthy/falsy rules, if-else chains, and early-return guard clauses.', 'Beginner', 3, false),
-  ('loops', 'Loops', 'Track loop initialization, termination conditions (< vs <=), and iteration state.', 'Beginner', 4, true),
-  ('functions', 'Functions', 'Follow parameter passing, return values, local scope, and call stack frames.', 'Intermediate', 5, false),
-  ('arrays', 'Arrays', 'Traverse zero-indexed lists safely, avoid out-of-bounds reads, and build accumulators.', 'Intermediate', 6, false),
-  ('objects', 'Objects', 'Access structured keys with dot and bracket notation and handle missing properties.', 'Intermediate', 7, false),
-  ('recursion', 'Recursion', 'Verify reachable base cases and trace call stack descent and unwinding.', 'Advanced', 8, false),
-  ('debugging', 'Debugging', 'Isolate minimal failing cases, compare expected vs actual traces, and validate fixes.', 'Advanced', 9, false)
+  ('variables', 'Variables and Data Types', 'Understand const vs let bindings, primitives, undefined, and value copies.', 'Fundamentals', 'Beginner', 'JavaScript', 1, false),
+  ('operators', 'Operators', 'Master arithmetic, modulo %, strict equality ===, and short-circuit logical operators.', 'Fundamentals', 'Beginner', 'JavaScript', 2, false),
+  ('conditions', 'Conditional Statements', 'Evaluate truthy/falsy rules, if-else chains, and early-return guard clauses.', 'Control Flow', 'Beginner', 'JavaScript', 3, false),
+  ('loops', 'Loops', 'Track loop initialization, termination conditions (< vs <=), and iteration state.', 'Control Flow', 'Beginner', 'JavaScript', 4, true),
+  ('functions', 'Functions', 'Follow parameter passing, return values, local scope, and call stack frames.', 'Functions', 'Intermediate', 'JavaScript', 5, false),
+  ('arrays', 'Arrays', 'Traverse zero-indexed lists safely, avoid out-of-bounds reads, and build accumulators.', 'Data Structures', 'Intermediate', 'JavaScript', 6, false),
+  ('objects', 'Objects', 'Access structured keys with dot and bracket notation and handle missing properties.', 'Data Structures', 'Intermediate', 'JavaScript', 7, false),
+  ('recursion', 'Recursion', 'Verify reachable base cases and trace call stack descent and unwinding.', 'Functions', 'Advanced', 'JavaScript', 8, false),
+  ('debugging', 'Debugging', 'Isolate minimal failing cases, compare expected vs actual traces, and validate fixes.', 'Debugging', 'Advanced', 'JavaScript', 9, false)
 on conflict (slug) do update set
   title = excluded.title,
   description = excluded.description,
+  category = excluded.category,
   difficulty = excluded.difficulty,
+  language = excluded.language,
   sort_order = excluded.sort_order,
   is_recommended_default = excluded.is_recommended_default;
 

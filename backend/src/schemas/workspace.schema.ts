@@ -33,6 +33,8 @@ export const createSessionSchema = z
     errorMessage: z.string().max(5_000).nullable().optional(),
     executionStatus: executionStatusSchema.default('Completed'),
     predictionResult: predictionResultSchema.nullable().optional(),
+    topicId: uuidParamSchema.nullable().optional(),
+    durationMs: z.number().int().min(0).max(86_400_000).nullable().optional(),
     metadata: z.record(z.string(), z.unknown()).default({}),
     steps: z.array(z.record(z.string(), z.unknown())).max(1000).optional(),
     truncated: z.boolean().optional(),
@@ -53,6 +55,8 @@ export const createSnippetSchema = z
   .object({
     title: z.string().trim().min(1).max(140),
     filename: z.string().trim().min(1).max(120).default('scratchpad.js'),
+    description: z.string().max(1000).default(''),
+    visibility: z.enum(['private', 'unlisted', 'public']).default('private'),
     language: languageSchema.default('JavaScript'),
     code: z.string().min(1).max(50_000),
     defaultInput: z.string().max(10_000).default('[]'),
@@ -64,6 +68,8 @@ export const updateSnippetSchema = z
   .object({
     title: z.string().trim().min(1).max(140).optional(),
     filename: z.string().trim().min(1).max(120).optional(),
+    description: z.string().max(1000).optional(),
+    visibility: z.enum(['private', 'unlisted', 'public']).optional(),
     language: languageSchema.optional(),
     code: z.string().min(1).max(50_000).optional(),
     defaultInput: z.string().max(10_000).optional(),
@@ -161,6 +167,7 @@ export const updateConversationSchema = z
   .object({
     title: z.string().trim().min(1).max(140).optional(),
     attachedCode: z.string().max(50_000).optional(),
+    status: z.enum(['active', 'archived']).optional(),
   })
   .strict();
 

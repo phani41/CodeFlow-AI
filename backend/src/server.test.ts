@@ -17,7 +17,9 @@ const { mockConfig, dbMock } = vi.hoisted(() => ({
         slug: 'variables',
         title: 'Variables and Data Types',
         description: 'Variables',
+        category: 'Fundamentals',
         difficulty: 'Beginner',
+        language: 'JavaScript',
         sort_order: 1,
         is_recommended_default: false,
       },
@@ -26,7 +28,9 @@ const { mockConfig, dbMock } = vi.hoisted(() => ({
         slug: 'loops',
         title: 'Loops',
         description: 'Loops',
+        category: 'Control Flow',
         difficulty: 'Beginner',
+        language: 'JavaScript',
         sort_order: 2,
         is_recommended_default: true,
       },
@@ -226,6 +230,19 @@ vi.mock('./config/supabase.js', () => {
           id: makeUuid(dbMock.idSeq++),
           created_at: now,
           updated_at: now,
+          started_at: now,
+          completed_at: null,
+          duration_ms: null,
+          topic_id: null,
+          description: '',
+          visibility: 'private',
+          ai_model: null,
+          status: 'active',
+          ai_mode: null,
+          model_used: null,
+          prompt_tokens: null,
+          completion_tokens: null,
+          total_tokens: null,
           metadata: {},
           sources: [],
           read: false,
@@ -248,6 +265,7 @@ vi.mock('./config/supabase.js', () => {
           const existing = dbMock.settings.get(uid);
           const merged = {
             id: makeUuid(dbMock.idSeq++),
+            ui_theme: 'light',
             editor_theme: 'dark',
             editor_font_size: 14,
             default_replay_speed: 800,
@@ -458,20 +476,24 @@ vi.mock('./config/supabase.js', () => {
 
         if (name === 'rpc_record_prediction_bundle') {
           const now = new Date().toISOString();
-          const session = {
+          const session: Record<string, unknown> = {
             id: makeUuid(dbMock.idSeq++),
             user_id: args.p_user_id,
             clerk_user_id: args.p_clerk_user_id,
             title: args.p_title,
             kind: 'Prediction',
-            language: args.p_language,
+            language: args.p_language ?? 'JavaScript',
             code: args.p_code,
             input: [],
             output: args.p_actual_output,
             error_message: args.p_error_message ?? null,
-            execution_status: 'Completed',
+            execution_status: args.p_error_message ? 'Runtime Error' : 'Completed',
             prediction_result: args.p_correct ? 'Correct' : 'Incorrect',
             metadata: {},
+            topic_id: null,
+            started_at: now,
+            completed_at: now,
+            duration_ms: null,
             created_at: now,
             updated_at: now,
           };
@@ -482,7 +504,7 @@ vi.mock('./config/supabase.js', () => {
             clerk_user_id: args.p_clerk_user_id,
             session_id: session.id,
             title: args.p_title,
-            language: args.p_language,
+            language: args.p_language ?? 'JavaScript',
             code: args.p_code,
             steps: args.p_steps ?? [],
             truncated: Boolean(args.p_truncated),
@@ -490,6 +512,7 @@ vi.mock('./config/supabase.js', () => {
             updated_at: now,
           };
           dbMock.traces.push(trace);
+          session.metadata = { traceId: trace.id };
           const prediction = {
             id: makeUuid(dbMock.idSeq++),
             user_id: args.p_user_id,
@@ -832,5 +855,72 @@ describe('Express Clerk + Supabase API suite', () => {
     expect(deleted.status).toBe(200);
     expect(await deleted.json()).toMatchObject({ received: true, deleted: true });
     expect(dbMock.profiles.get('user_hook_1')?.deleted_at).toBeTruthy();
+  });
+
+  it('persists schema-enrichment fields and links prediction trace metadata', async () => {
+    const topicsRes = await request('/api/learning-topics', {
+      headers: { authorization: 'Bearer valid_alice' },
+    });
+    expect(topicsRes.status).toBe(200);
+    const topicsBody = (await topicsRes.json()) as {
+      items: Array<{ slug: string; category: string; language: string }>;
+    };
+    expect(topicsBody.items[0]).toMatchObject({
+      slug: 'variables',
+      category: 'Fundamentals',
+      language: 'JavaScript',
+    });
+
+    const settingsRes = await request('/api/settings', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ uiTheme: 'dark' }),
+    });
+    expect(settingsRes.status).toBe(200);
+    expect(await settingsRes.json()).toMatchObject({ uiTheme: 'dark' });
+
+    const snippetRes = await request('/api/snippets', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({
+        title: 'Shared Loop',
+        code: 'for (let i = 0; i < 3; i++) console.log(i);',
+        description: 'Prints 0 to 2',
+        visibility: 'unlisted',
+      }),
+    });
+    expect(snippetRes.status).toBe(201);
+    expect(await snippetRes.json()).toMatchObject({
+      title: 'Shared Loop',
+      description: 'Prints 0 to 2',
+      visibility: 'unlisted',
+    });
+
+    const predRes = await request('/api/predictions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({
+        challengeSlug: 'sum-check',
+        title: 'Sum Check',
+        code: 'const s = 1 + 2;\nconsole.log(s);',
+        userPrediction: '3',
+        actualOutput: '3',
+      }),
+    });
+    expect(predRes.status).toBe(201);
+    const predBody = (await predRes.json()) as {
+      id: string;
+      sessionId: string | null;
+      traceId: string | null;
+    };
+    expect(predBody.sessionId).toBeTruthy();
+    expect(predBody.traceId).toBeTruthy();
+
+    const sessRes = await request(`/api/sessions/${predBody.sessionId}`, {
+      headers: { authorization: 'Bearer valid_alice' },
+    });
+    expect(sessRes.status).toBe(200);
+    const sessBody = (await sessRes.json()) as { metadata: Record<string, unknown> };
+    expect(sessBody.metadata).toMatchObject({ traceId: predBody.traceId });
   });
 });

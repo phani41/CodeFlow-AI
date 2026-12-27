@@ -21,6 +21,7 @@ export const updateProfileSchema = z
 
 export const updateSettingsSchema = z
   .object({
+    uiTheme: z.enum(['light', 'dark']).optional(),
     editorTheme: z.enum(['dark', 'midnight', 'light']).optional(),
     editorFontSize: z.number().int().min(10).max(28).optional(),
     defaultReplaySpeed: z.number().int().min(100).max(5000).optional(),

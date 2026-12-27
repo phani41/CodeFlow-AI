@@ -17,45 +17,60 @@ export type Database = {
       ai_interactions: {
         Row: {
           agents_invoked: string[]
+          ai_mode: string | null
           clerk_user_id: string
+          completion_tokens: number | null
           confidence: number | null
           conversation_id: string | null
           created_at: string
           error_message: string | null
           id: string
+          model_used: string | null
+          prompt_tokens: number | null
           request_payload: NonNullable<Json>
           response_payload: NonNullable<Json>
           status: string
           task: string
+          total_tokens: number | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
           agents_invoked?: string[]
+          ai_mode?: string | null
           clerk_user_id: string
+          completion_tokens?: number | null
           confidence?: number | null
           conversation_id?: string | null
           created_at?: string
           error_message?: string | null
           id?: string
+          model_used?: string | null
+          prompt_tokens?: number | null
           request_payload?: NonNullable<Json>
           response_payload?: NonNullable<Json>
           status?: string
           task: string
+          total_tokens?: number | null
           user_id: string
         }
         Update: {
           agents_invoked?: string[]
+          ai_mode?: string | null
           clerk_user_id?: string
+          completion_tokens?: number | null
           confidence?: number | null
           conversation_id?: string | null
           created_at?: string
           error_message?: string | null
           id?: string
+          model_used?: string | null
+          prompt_tokens?: number | null
           request_payload?: NonNullable<Json>
           response_payload?: NonNullable<Json>
           status?: string
           task?: string
+          total_tokens?: number | null
           user_id?: string
         }
         Relationships: [
@@ -67,11 +82,32 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "ai_interactions_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "ai_interactions_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "ai_interactions_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ai_interactions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -101,7 +137,9 @@ export type Database = {
         Row: {
           clerk_user_id: string
           code: string
+          completed_at: string | null
           created_at: string
+          duration_ms: number | null
           error_message: string | null
           execution_status: string
           id: string
@@ -112,7 +150,9 @@ export type Database = {
           metadata: NonNullable<Json>
           output: string | null
           prediction_result: string | null
+          started_at: string
           title: string
+          topic_id: string | null
           updated_at: string
           user_id: string
         }
@@ -120,7 +160,9 @@ export type Database = {
         Insert: {
           clerk_user_id: string
           code: string
+          completed_at?: string | null
           created_at?: string
+          duration_ms?: number | null
           error_message?: string | null
           execution_status?: string
           id?: string
@@ -131,14 +173,18 @@ export type Database = {
           metadata?: NonNullable<Json>
           output?: string | null
           prediction_result?: string | null
+          started_at?: string
           title: string
+          topic_id?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
           clerk_user_id?: string
           code?: string
+          completed_at?: string | null
           created_at?: string
+          duration_ms?: number | null
           error_message?: string | null
           execution_status?: string
           id?: string
@@ -149,17 +195,54 @@ export type Database = {
           metadata?: NonNullable<Json>
           output?: string | null
           prediction_result?: string | null
+          started_at?: string
           title?: string
+          topic_id?: string | null
           updated_at?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "coding_sessions_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "coding_sessions_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "coding_sessions_topic_id_fkey"
+            columns: ["topic_id"]
+            isOneToOne: false
+            referencedRelation: "learning_topics"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coding_sessions_topic_id_fkey"
+            columns: ["topic_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["topic_id"]
+          },
           {
             foreignKeyName: "coding_sessions_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coding_sessions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -206,6 +289,20 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "execution_traces_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "execution_traces_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "execution_traces_session_id_fkey"
             columns: ["session_id"]
             isOneToOne: false
@@ -218,6 +315,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "execution_traces_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -310,15 +414,24 @@ export type Database = {
             referencedRelation: "learning_topics"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "learning_exercises_topic_id_fkey"
+            columns: ["topic_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["topic_id"]
+          },
         ]
       }
       learning_topics: {
         Row: {
+          category: string
           created_at: string
           description: string
           difficulty: string
           id: string
           is_recommended_default: boolean
+          language: string
           slug: string
           sort_order: number
           title: string
@@ -326,22 +439,26 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          category?: string
           created_at?: string
           description: string
           difficulty: string
           id?: string
           is_recommended_default?: boolean
+          language?: string
           slug: string
           sort_order?: number
           title: string
           updated_at?: string
         }
         Update: {
+          category?: string
           created_at?: string
           description?: string
           difficulty?: string
           id?: string
           is_recommended_default?: boolean
+          language?: string
           slug?: string
           sort_order?: number
           title?: string
@@ -401,11 +518,32 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "misconceptions_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "misconceptions_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "misconceptions_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "misconceptions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -452,11 +590,32 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "notifications_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "notifications_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "notifications_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -515,6 +674,20 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "prediction_records_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "prediction_records_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "prediction_records_session_id_fkey"
             columns: ["session_id"]
             isOneToOne: false
@@ -534,6 +707,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prediction_records_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -601,6 +781,7 @@ export type Database = {
           code: string
           created_at: string
           default_input: string
+          description: string
           filename: string
           id: string
           is_draft: boolean
@@ -608,6 +789,7 @@ export type Database = {
           title: string
           updated_at: string
           user_id: string
+          visibility: string
         }
         ComputedFields: never
         Insert: {
@@ -615,6 +797,7 @@ export type Database = {
           code: string
           created_at?: string
           default_input?: string
+          description?: string
           filename?: string
           id?: string
           is_draft?: boolean
@@ -622,12 +805,14 @@ export type Database = {
           title: string
           updated_at?: string
           user_id: string
+          visibility?: string
         }
         Update: {
           clerk_user_id?: string
           code?: string
           created_at?: string
           default_input?: string
+          description?: string
           filename?: string
           id?: string
           is_draft?: boolean
@@ -635,14 +820,36 @@ export type Database = {
           title?: string
           updated_at?: string
           user_id?: string
+          visibility?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "saved_snippets_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "saved_snippets_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
           {
             foreignKeyName: "saved_snippets_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "saved_snippets_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -686,53 +893,101 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "test_runs_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "test_runs_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "test_runs_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "test_runs_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
+          },
         ]
       }
       tutor_conversations: {
         Row: {
+          ai_model: string | null
           attached_code: string
           clerk_user_id: string
           created_at: string
           id: string
           legacy_client_id: string | null
+          status: string
           title: string
           updated_at: string
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          ai_model?: string | null
           attached_code?: string
           clerk_user_id: string
           created_at?: string
           id?: string
           legacy_client_id?: string | null
+          status?: string
           title: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          ai_model?: string | null
           attached_code?: string
           clerk_user_id?: string
           created_at?: string
           id?: string
           legacy_client_id?: string | null
+          status?: string
           title?: string
           updated_at?: string
           user_id?: string
         }
         Relationships: [
           {
+            foreignKeyName: "tutor_conversations_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "tutor_conversations_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "tutor_conversations_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tutor_conversations_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -745,6 +1000,7 @@ export type Database = {
           created_at: string
           id: string
           legacy_client_id: string | null
+          metadata: NonNullable<Json>
           role: string
           sources: NonNullable<Json>
           user_id: string
@@ -758,6 +1014,7 @@ export type Database = {
           created_at?: string
           id?: string
           legacy_client_id?: string | null
+          metadata?: NonNullable<Json>
           role: string
           sources?: NonNullable<Json>
           user_id: string
@@ -770,6 +1027,7 @@ export type Database = {
           created_at?: string
           id?: string
           legacy_client_id?: string | null
+          metadata?: NonNullable<Json>
           role?: string
           sources?: NonNullable<Json>
           user_id?: string
@@ -783,11 +1041,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "tutor_messages_conversation_owner_fkey"
+            columns: ["conversation_id", "user_id"]
+            isOneToOne: false
+            referencedRelation: "tutor_conversations"
+            referencedColumns: ["id", "user_id"]
+          },
+          {
+            foreignKeyName: "tutor_messages_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "tutor_messages_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "tutor_messages_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tutor_messages_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -799,6 +1085,7 @@ export type Database = {
           created_at: string
           exercise_id: string
           id: string
+          last_accessed_at: string
           updated_at: string
           user_id: string
         }
@@ -810,6 +1097,7 @@ export type Database = {
           created_at?: string
           exercise_id: string
           id?: string
+          last_accessed_at?: string
           updated_at?: string
           user_id: string
         }
@@ -820,6 +1108,7 @@ export type Database = {
           created_at?: string
           exercise_id?: string
           id?: string
+          last_accessed_at?: string
           updated_at?: string
           user_id?: string
         }
@@ -832,11 +1121,32 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "user_exercise_progress_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "user_exercise_progress_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
+          {
             foreignKeyName: "user_exercise_progress_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_exercise_progress_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
           },
         ]
       }
@@ -853,6 +1163,7 @@ export type Database = {
           notify_streak_reminders: boolean
           notify_weekly_digest: boolean
           show_inline_hints: boolean
+          ui_theme: string
           updated_at: string
           user_id: string
         }
@@ -869,6 +1180,7 @@ export type Database = {
           notify_streak_reminders?: boolean
           notify_weekly_digest?: boolean
           show_inline_hints?: boolean
+          ui_theme?: string
           updated_at?: string
           user_id: string
         }
@@ -884,10 +1196,25 @@ export type Database = {
           notify_streak_reminders?: boolean
           notify_weekly_digest?: boolean
           show_inline_hints?: boolean
+          ui_theme?: string
           updated_at?: string
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "user_settings_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id", "clerk_user_id"]
+          },
+          {
+            foreignKeyName: "user_settings_profile_identity_fkey"
+            columns: ["user_id", "clerk_user_id"]
+            isOneToOne: false
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id", "clerk_user_id"]
+          },
           {
             foreignKeyName: "user_settings_user_id_fkey"
             columns: ["user_id"]
@@ -895,11 +1222,37 @@ export type Database = {
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "user_settings_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "user_topic_progress"
+            referencedColumns: ["user_id"]
+          },
         ]
       }
     }
     Views: {
-      [_ in never]: never
+      user_topic_progress: {
+        Row: {
+          category: string | null
+          clerk_user_id: string | null
+          completed_lessons: number | null
+          completion_status: string | null
+          difficulty: string | null
+          language: string | null
+          last_accessed_at: string | null
+          progress_percentage: number | null
+          topic_id: string | null
+          topic_slug: string | null
+          topic_title: string | null
+          total_lessons: number | null
+          updated_at: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
       rpc_handle_clerk_user_deleted: {
@@ -1103,3 +1456,4 @@ export const Constants = {
     Enums: {},
   },
 } as const
+

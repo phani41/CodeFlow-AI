@@ -20,6 +20,10 @@ export interface CodingSessionDto {
   errorMessage: string | null;
   executionStatus: 'Completed' | 'Runtime Error' | 'Simulated';
   predictionResult: 'Correct' | 'Incorrect' | 'Not Predicted' | null;
+  topicId: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  durationMs: number | null;
   metadata: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -40,6 +44,8 @@ export interface SavedSnippetDto {
   id: string;
   title: string;
   filename: string;
+  description: string;
+  visibility: 'private' | 'unlisted' | 'public';
   language: 'JavaScript' | 'Python' | 'TypeScript';
   code: string;
   defaultInput: string;
@@ -60,6 +66,10 @@ function mapSessionRow(row: SessionRow): CodingSessionDto {
     errorMessage: row.error_message,
     executionStatus: row.execution_status as CodingSessionDto['executionStatus'],
     predictionResult: (row.prediction_result as CodingSessionDto['predictionResult']) ?? null,
+    topicId: row.topic_id,
+    startedAt: row.started_at,
+    completedAt: row.completed_at,
+    durationMs: row.duration_ms,
     metadata:
       row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
         ? (row.metadata as Record<string, unknown>)
@@ -87,6 +97,8 @@ function mapSnippetRow(row: SnippetRow): SavedSnippetDto {
     id: row.id,
     title: row.title,
     filename: row.filename,
+    description: row.description,
+    visibility: row.visibility as SavedSnippetDto['visibility'],
     language: row.language as SavedSnippetDto['language'],
     code: row.code,
     defaultInput: row.default_input,
@@ -171,6 +183,8 @@ export async function createCodingSession(
     errorMessage?: string | null;
     executionStatus: 'Completed' | 'Runtime Error' | 'Simulated';
     predictionResult?: 'Correct' | 'Incorrect' | 'Not Predicted' | null;
+    topicId?: string | null;
+    durationMs?: number | null;
     metadata: Record<string, unknown>;
     steps?: Record<string, unknown>[];
     truncated?: boolean;
@@ -203,6 +217,7 @@ export async function createCodingSession(
     };
   }
 
+  const nowIso = new Date().toISOString();
   const { data, error } = await supabase
     .from('coding_sessions')
     .insert({
@@ -217,6 +232,10 @@ export async function createCodingSession(
       error_message: input.errorMessage ?? null,
       execution_status: input.executionStatus,
       prediction_result: input.predictionResult ?? null,
+      topic_id: input.topicId ?? null,
+      started_at: nowIso,
+      completed_at: nowIso,
+      duration_ms: input.durationMs ?? null,
       metadata: input.metadata as unknown as NonNullable<Json>,
     })
     .select('*')
@@ -438,6 +457,8 @@ export async function createSavedSnippet(
   input: {
     title: string;
     filename: string;
+    description?: string;
+    visibility?: 'private' | 'unlisted' | 'public';
     language: 'JavaScript' | 'Python' | 'TypeScript';
     code: string;
     defaultInput: string;
@@ -456,6 +477,8 @@ export async function createSavedSnippet(
       clerk_user_id: clerkUserId,
       title: input.title,
       filename: input.filename,
+      description: input.description ?? '',
+      visibility: input.visibility ?? 'private',
       language: input.language,
       code: input.code,
       default_input: input.defaultInput,
@@ -474,6 +497,8 @@ export async function updateSavedSnippet(
   input: {
     title?: string;
     filename?: string;
+    description?: string;
+    visibility?: 'private' | 'unlisted' | 'public';
     language?: 'JavaScript' | 'Python' | 'TypeScript';
     code?: string;
     defaultInput?: string;
@@ -495,6 +520,8 @@ export async function updateSavedSnippet(
   const patch: Database['public']['Tables']['saved_snippets']['Update'] = {};
   if (input.title !== undefined) patch.title = input.title;
   if (input.filename !== undefined) patch.filename = input.filename;
+  if (input.description !== undefined) patch.description = input.description;
+  if (input.visibility !== undefined) patch.visibility = input.visibility;
   if (input.language !== undefined) patch.language = input.language;
   if (input.code !== undefined) patch.code = input.code;
   if (input.defaultInput !== undefined) patch.default_input = input.defaultInput;

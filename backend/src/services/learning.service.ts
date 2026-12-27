@@ -11,6 +11,8 @@ export interface LearningTopicDto {
   slug: string;
   title: string;
   description: string;
+  category: 'Fundamentals' | 'Control Flow' | 'Functions' | 'Data Structures' | 'Debugging';
+  language: 'JavaScript' | 'Python' | 'TypeScript';
   difficulty: 'Beginner' | 'Intermediate' | 'Advanced';
   progress: number;
   status: 'Completed' | 'In Progress' | 'Up Next';
@@ -99,6 +101,8 @@ export async function getLearningPathForUser(profileId: string): Promise<Learnin
       slug: topic.slug,
       title: topic.title,
       description: topic.description,
+      category: topic.category as LearningTopicDto['category'],
+      language: topic.language as LearningTopicDto['language'],
       difficulty: topic.difficulty as LearningTopicDto['difficulty'],
       progress,
       status,
@@ -128,7 +132,8 @@ export async function setExerciseCompletion(
     throw new AppError(404, 'not_found', 'Learning exercise was not found.');
   }
 
-  const completedAt = completed ? new Date().toISOString() : null;
+  const nowIso = new Date().toISOString();
+  const completedAt = completed ? nowIso : null;
   const { data: updated, error: upsertErr } = await supabase
     .from('user_exercise_progress')
     .upsert(
@@ -138,6 +143,7 @@ export async function setExerciseCompletion(
         exercise_id: exercise.id,
         completed,
         completed_at: completedAt,
+        last_accessed_at: nowIso,
       },
       { onConflict: 'user_id,exercise_id' }
     )

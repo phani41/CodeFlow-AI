@@ -12,10 +12,11 @@ type AiInteractionRow = Database['public']['Tables']['ai_interactions']['Row'];
 export interface TutorMessageDto {
   id: string;
   conversationId: string;
-  role: 'student' | 'assistant';
+  role: 'student' | 'user' | 'assistant' | 'system';
   content: string;
   codeSnippet?: string;
   sources: unknown[];
+  metadata: unknown;
   timestamp: string;
 }
 
@@ -23,6 +24,8 @@ export interface TutorConversationDto {
   id: string;
   title: string;
   attachedCode: string;
+  aiModel: string | null;
+  status: 'active' | 'archived';
   createdAt: string;
   updatedAt: string;
   messages?: TutorMessageDto[];
@@ -33,6 +36,11 @@ export interface AiInteractionDto {
   task: string;
   conversationId: string | null;
   agentsInvoked: string[];
+  aiMode: 'llm' | 'local_retrieval' | null;
+  modelUsed: string | null;
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
   confidence: number | null;
   status: 'completed' | 'failed';
   errorMessage: string | null;
@@ -49,6 +57,7 @@ function mapMessageRow(row: MessageRow): TutorMessageDto {
     content: row.content,
     ...(row.code_snippet ? { codeSnippet: row.code_snippet } : {}),
     sources: Array.isArray(row.sources) ? row.sources : [],
+    metadata: row.metadata ?? {},
     timestamp: row.created_at,
   };
 }
@@ -58,6 +67,8 @@ function mapConversationRow(row: ConversationRow): TutorConversationDto {
     id: row.id,
     title: row.title,
     attachedCode: row.attached_code,
+    aiModel: row.ai_model,
+    status: row.status as TutorConversationDto['status'],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -69,6 +80,11 @@ function mapAiInteractionRow(row: AiInteractionRow): AiInteractionDto {
     task: row.task,
     conversationId: row.conversation_id,
     agentsInvoked: row.agents_invoked,
+    aiMode: row.ai_mode as AiInteractionDto['aiMode'],
+    modelUsed: row.model_used,
+    promptTokens: row.prompt_tokens,
+    completionTokens: row.completion_tokens,
+    totalTokens: row.total_tokens,
     confidence: row.confidence,
     status: row.status as AiInteractionDto['status'],
     errorMessage: row.error_message,
@@ -171,7 +187,7 @@ export async function createConversation(
 export async function updateConversation(
   profileId: string,
   conversationId: string,
-  input: { title?: string; attachedCode?: string }
+  input: { title?: string; attachedCode?: string; status?: 'active' | 'archived' }
 ): Promise<TutorConversationDto> {
   await assertConversationOwnership(profileId, conversationId);
   const supabase = getSupabaseClient();
@@ -179,6 +195,7 @@ export async function updateConversation(
   const patch: Database['public']['Tables']['tutor_conversations']['Update'] = {};
   if (input.title !== undefined) patch.title = input.title;
   if (input.attachedCode !== undefined) patch.attached_code = input.attachedCode;
+  if (input.status !== undefined) patch.status = input.status;
 
   const { data, error } = await supabase
     .from('tutor_conversations')
@@ -350,6 +367,14 @@ export async function invokeAiAndPersist(
     ? result.agents_invoked.map(String)
     : [];
   const confidence = typeof result.confidence === 'number' ? result.confidence : null;
+  const aiMode =
+    result.mode === 'llm' || result.mode === 'local_retrieval' ? result.mode : null;
+  const modelUsed =
+    typeof result.model_used === 'string' && result.model_used.trim()
+      ? result.model_used.trim()
+      : typeof result.model === 'string' && result.model.trim()
+      ? result.model.trim()
+      : null;
 
   if ((task === 'tutor' || task === 'chat') && conversationId) {
     const question = typeof payload.question === 'string' ? payload.question : '';
@@ -381,6 +406,8 @@ export async function invokeAiAndPersist(
     request_payload: payload as unknown as NonNullable<Json>,
     response_payload: result as unknown as NonNullable<Json>,
     agents_invoked: agentsInvoked,
+    ai_mode: aiMode,
+    model_used: modelUsed,
     confidence,
     status: 'completed',
   });

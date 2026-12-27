@@ -26,6 +26,7 @@ export interface ProfileDto {
 }
 
 export interface SettingsDto {
+  uiTheme: 'light' | 'dark';
   editorTheme: 'dark' | 'midnight' | 'light';
   editorFontSize: number;
   defaultReplaySpeed: number;
@@ -61,6 +62,7 @@ export function mapProfileRow(row: ProfileRow): ProfileDto {
 
 export function mapSettingsRow(row: SettingsRow): SettingsDto {
   return {
+    uiTheme: row.ui_theme as SettingsDto['uiTheme'],
     editorTheme: row.editor_theme as SettingsDto['editorTheme'],
     editorFontSize: row.editor_font_size,
     defaultReplaySpeed: row.default_replay_speed,
@@ -246,6 +248,7 @@ export async function updateUserSettings(
   profileId: string,
   clerkUserId: string,
   input: {
+    uiTheme?: 'light' | 'dark';
     editorTheme?: 'dark' | 'midnight' | 'light';
     editorFontSize?: number;
     defaultReplaySpeed?: number;
@@ -262,6 +265,7 @@ export async function updateUserSettings(
   const supabase = getSupabaseClient();
 
   const updatePayload: Database['public']['Tables']['user_settings']['Update'] = {};
+  if (input.uiTheme !== undefined) updatePayload.ui_theme = input.uiTheme;
   if (input.editorTheme !== undefined) updatePayload.editor_theme = input.editorTheme;
   if (input.editorFontSize !== undefined) updatePayload.editor_font_size = input.editorFontSize;
   if (input.defaultReplaySpeed !== undefined) updatePayload.default_replay_speed = input.defaultReplaySpeed;
