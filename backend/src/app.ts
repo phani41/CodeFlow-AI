@@ -14,6 +14,7 @@ import { createProfileRouter } from './routes/profile.routes.js';
 import { createTutorRouter } from './routes/tutor.routes.js';
 import { createWebhooksRouter, type WebhookVerifierFn } from './routes/webhooks.routes.js';
 import { createWorkspaceProjectsRouter } from './routes/workspaceProjects.routes.js';
+import { getExecutionProvider } from './services/executionProvider.js';
 
 export interface CreateAppOptions {
   authMiddleware?: RequestHandler;
@@ -89,6 +90,8 @@ export function createApp(options: CreateAppOptions = {}) {
       }
     }
 
+    const executionStatus = await getExecutionProvider().getStatus();
+
     return res.json({
       status: 'ok',
       auth: 'clerk',
@@ -98,7 +101,12 @@ export function createApp(options: CreateAppOptions = {}) {
       aiConfigured: Boolean(env.AI_SERVICE_URL && env.AI_SERVICE_SECRET),
       ...(dbCheck ? { dbConnected: dbCheck.ok, ...(dbCheck.error ? { dbError: dbCheck.error } : {}) } : {}),
       ...(aiHealth ? aiHealth : {}),
-      execution: 'docker-container-required',
+      execution: {
+        browserSandbox: true,
+        browserPreview: true,
+        externalProvider: executionStatus.providerId,
+        externalProviderAvailable: executionStatus.available,
+      },
     });
   });
 
@@ -120,13 +128,14 @@ export function createApp(options: CreateAppOptions = {}) {
         '/api/resources/{slug}': { get: { security: [{ bearerAuth: [] }] } },
         '/api/sessions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/sessions/{id}': { get: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
-        '/api/execute': { post: { security: [{ bearerAuth: [] }], summary: 'Run instrumented JavaScript in restricted Docker container' } },
+        '/api/execute/instrument': { post: { security: [{ bearerAuth: [] }], summary: 'AST-instrument JavaScript for safe browser-sandbox trace capture (no server execution)' } },
+        '/api/execute': { post: { security: [{ bearerAuth: [] }], summary: 'Execute code via configured external execution provider (503 when none configured)' } },
         '/api/traces': { get: { security: [{ bearerAuth: [] }] } },
         '/api/traces/{id}': { get: { security: [{ bearerAuth: [] }] } },
         '/api/snippets': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/snippets/draft': { get: { security: [{ bearerAuth: [] }] }, put: { security: [{ bearerAuth: [] }] } },
         '/api/snippets/{id}': { patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
-        '/api/runtimes': { get: { security: [{ bearerAuth: [] }], summary: 'List supported multi-language runtimes, frameworks, and Docker availability' } },
+        '/api/runtimes': { get: { security: [{ bearerAuth: [] }], summary: 'List supported multi-language runtimes, browser sandbox capabilities, and external execution provider status' } },
         '/api/workspaces': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/workspaces/{id}': { get: { security: [{ bearerAuth: [] }] }, patch: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
         '/api/workspaces/{id}/files': { post: { security: [{ bearerAuth: [] }] } },

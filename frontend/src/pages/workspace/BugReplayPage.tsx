@@ -9,6 +9,7 @@ import { ExecutionControls } from '../../components/editor/ExecutionControls';
 import { VariableInspector } from '../../components/editor/VariableInspector';
 import { BUG_REPLAY_TEMPLATES } from '../../data/starterTemplates';
 import { codingApi, tutorApi } from '../../services/apiService';
+import { runJavaScriptInBrowser } from '../../services/browserExecution';
 import { useAppStore } from '../../store/useAppStore';
 import type { BugReplayTemplate, TraceStep } from '../../types/domain';
 import { computeChangedLines } from '../../utils/format';
@@ -86,17 +87,36 @@ export function BugReplayPage() {
     setStepIndex(0);
     try {
       const [buggyRes, fixedRes] = await Promise.all([
-        codingApi.executeCode({
-          code: incorrectCode,
+        runJavaScriptInBrowser({ code: incorrectCode }),
+        runJavaScriptInBrowser({ code: correctedCode }),
+      ]);
+
+      await Promise.allSettled([
+        codingApi.createSession({
           title: `${scenario.title} (Buggy)`,
           kind: 'Bug Replay',
           language: 'JavaScript',
+          code: incorrectCode,
+          input: [],
+          output: buggyRes.output || null,
+          errorMessage: buggyRes.error ?? null,
+          executionStatus: buggyRes.ok ? 'Completed' : 'Runtime Error',
+          durationMs: buggyRes.durationMs,
+          steps: buggyRes.trace as unknown as Array<Record<string, unknown>>,
+          truncated: buggyRes.truncated,
         }),
-        codingApi.executeCode({
-          code: correctedCode,
+        codingApi.createSession({
           title: `${scenario.title} (Fixed)`,
           kind: 'Bug Replay',
           language: 'JavaScript',
+          code: correctedCode,
+          input: [],
+          output: fixedRes.output || null,
+          errorMessage: fixedRes.error ?? null,
+          executionStatus: fixedRes.ok ? 'Completed' : 'Runtime Error',
+          durationMs: fixedRes.durationMs,
+          steps: fixedRes.trace as unknown as Array<Record<string, unknown>>,
+          truncated: fixedRes.truncated,
         }),
       ]);
 
@@ -140,7 +160,7 @@ export function BugReplayPage() {
       void fetchProgress();
       notify('Executed buggy and fixed traces for synchronized replay.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Bug replay container execution failed.';
+      const msg = err instanceof Error ? err.message : 'Bug replay browser execution failed.';
       setRunError(msg);
       notify(msg, 'error');
     } finally {
@@ -153,7 +173,7 @@ export function BugReplayPage() {
       <PageHeader
         eyebrow="Error & Fix Execution Replay"
         title="Bug Replay"
-        description="Execute incorrect and fixed programs inside the backend container, then step through synchronized traces side-by-side."
+        description="Execute incorrect and fixed programs inside the isolated browser sandbox, then step through synchronized traces side-by-side."
         action={
           <Button onClick={() => void handleRunReplay()} disabled={running}>
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
@@ -310,7 +330,7 @@ export function BugReplayPage() {
         </>
       ) : (
         <div className="rounded-[12px] border border-dashed border-[#E5E7EB] bg-white p-6 text-center text-xs text-[#64748B]">
-          Click <strong>Run &amp; Replay Traces</strong> to capture synchronized container traces for both the buggy and corrected code.
+          Click <strong>Run &amp; Replay Traces</strong> to capture synchronized browser sandbox traces for both the buggy and corrected code.
         </div>
       )}
     </div>

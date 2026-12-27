@@ -44,7 +44,7 @@ interface WorkspaceExplorerPanelProps {
   loadingProjects: boolean;
   loadingSnippets: boolean;
   snippetsError?: string | null;
-  dockerAvailable: boolean;
+  providerAvailable: boolean;
   onSelectProject: (projectId: string) => void;
   onOpenNewProjectModal: () => void;
   onDeleteProject: (projectId: string) => void;
@@ -70,7 +70,7 @@ interface WorkspaceExplorerPanelProps {
     version: string;
     manager: PackageManagerId;
     isDev: boolean;
-    installInContainer: boolean;
+    installViaProvider: boolean;
   }) => Promise<void>;
   onRemoveDependency: (packageName: string) => Promise<void>;
 }
@@ -99,7 +99,7 @@ export function WorkspaceExplorerPanel({
   loadingProjects,
   loadingSnippets,
   snippetsError,
-  dockerAvailable,
+  providerAvailable,
   onSelectProject,
   onOpenNewProjectModal,
   onDeleteProject,
@@ -215,7 +215,7 @@ export function WorkspaceExplorerPanel({
     e.target.value = '';
   };
 
-  const handleAddDep = async (installInContainer: boolean) => {
+  const handleAddDep = async (installViaProvider: boolean) => {
     if (!pkgName.trim()) return;
     setBusyAction(true);
     try {
@@ -224,7 +224,7 @@ export function WorkspaceExplorerPanel({
         version: pkgVersion.trim() || 'latest',
         manager: availableManagers.includes(pkgManager) ? pkgManager : availableManagers[0],
         isDev: pkgDev,
-        installInContainer,
+        installViaProvider,
       });
       setPkgName('');
       setPkgVersion('latest');
@@ -722,8 +722,8 @@ export function WorkspaceExplorerPanel({
                     <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
                       <Package className="h-3.5 w-3.5 text-[#635BDB]" /> Dependencies
                     </span>
-                    <Badge variant={dockerAvailable ? 'success' : 'warning'}>
-                      {dockerAvailable ? 'Docker Ready' : 'Manifest Only'}
+                    <Badge variant={providerAvailable ? 'success' : 'warning'}>
+                      {providerAvailable ? 'Provider Ready' : 'Manifest Only'}
                     </Badge>
                   </div>
 
@@ -768,7 +768,7 @@ export function WorkspaceExplorerPanel({
                     <Button
                       size="sm"
                       disabled={busyAction || !pkgName.trim()}
-                      onClick={() => void handleAddDep(dockerAvailable)}
+                      onClick={() => void handleAddDep(providerAvailable)}
                     >
                       Add
                     </Button>

@@ -10,8 +10,10 @@ const envSchema = z.object({
   AI_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
   AI_SERVICE_SECRET: z.string().default(''),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(150_000),
-  EXECUTION_IMAGE: z.string().default('codeflow-runner:local'),
-  EXECUTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(10_000).default(3000),
+  EXECUTION_PROVIDER: z.enum(['none', 'external-http']).default('none'),
+  EXECUTION_PROVIDER_URL: z.string().url().optional().or(z.literal('')).default(''),
+  EXECUTION_PROVIDER_API_KEY: z.string().optional().default(''),
+  EXECUTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(3000),
   WORKSPACE_SECRET_KEY: z.string().optional().default(''),
   SUPABASE_URL: z.string().url().optional().or(z.literal('')),
   SUPABASE_ANON_KEY: z.string().optional().default(''),
@@ -49,6 +51,9 @@ export function validateStartupConfig(): {
   }
   if (!clerkServerConfigured()) {
     warnings.push('CLERK_SECRET_KEY is required to verify Clerk session JWTs on protected API routes.');
+  }
+  if (env.EXECUTION_PROVIDER === 'external-http' && !env.EXECUTION_PROVIDER_URL) {
+    warnings.push('EXECUTION_PROVIDER=external-http requires EXECUTION_PROVIDER_URL.');
   }
   if (env.NODE_ENV === 'production') {
     if (/localhost|127\.0\.0\.1/.test(env.FRONTEND_ORIGIN)) {

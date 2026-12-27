@@ -1,31 +1,76 @@
-import { spawn } from 'node:child_process';
-import { instrumentJavaScript } from './instrument.js';
+import { env } from '../config/env.js';
+import { AppError } from '../middleware/errorHandler.js';
 import type { ExecutionResult } from '../types.js';
+import { analyzeConcepts } from './concepts.js';
+import { getExecutionProvider } from './executionProvider.js';
+import { instrumentJavaScript } from './instrument.js';
 
-const MAX_RESPONSE = 1_000_000;
-export async function executeJavaScript(code: string, input: unknown[] = []): Promise<ExecutionResult> {
-  if (code.length > 50_000) throw new Error('Code exceeds the 50 KB limit.');
-  let instrumented: string;
-  try { instrumented = instrumentJavaScript(code); }
-  catch (error) { throw Object.assign(new Error(error instanceof Error ? error.message : 'JavaScript parse error.'), { status: 400 }); }
-  const image = process.env.EXECUTION_IMAGE || 'codeflow-runner:local';
-  const timeoutMs = Math.min(Math.max(Number(process.env.EXECUTION_TIMEOUT_MS || 3000), 500), 10_000);
-  const args = ['run', '--rm', '-i', '--network', 'none', '--memory', '64m', '--memory-swap', '64m', '--cpus', '0.5', '--pids-limit', '32', '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,size=8m', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--user', '10001:10001', image];
-  return new Promise((resolve, reject) => {
-    const child = spawn('docker', args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    let stdout = ''; let stderr = ''; let settled = false;
-    const finish = (fn: () => void) => { if (settled) return; settled = true; clearTimeout(timer); fn(); };
-    const timer = setTimeout(() => { child.kill(); finish(() => reject(new Error('Execution exceeded the wall-clock limit.'))); }, timeoutMs + 1500);
-    child.stdout.on('data', (part: Buffer) => { stdout += part.toString(); if (stdout.length > MAX_RESPONSE) { child.kill(); finish(() => reject(new Error('Execution output exceeded the response limit.'))); } });
-    child.stderr.on('data', (part: Buffer) => { stderr = (stderr + part.toString()).slice(-2000); });
-    child.on('error', (error) => finish(() => reject(new Error(`Docker execution is unavailable: ${error.message}`))));
-    child.on('close', (exitCode) => finish(() => {
-      try {
-        const result = JSON.parse(stdout) as ExecutionResult;
-        if (exitCode !== 0 && !result.error) result.error = stderr || `Runner exited with status ${exitCode}.`;
-        resolve(result);
-      } catch { reject(new Error(stderr || 'Execution runner returned an invalid response. Build the CodeFlow runner image first.')); }
-    }));
-    child.stdin.end(JSON.stringify({ code: instrumented, input, timeoutMs: Math.min(timeoutMs, 2500) }));
+export function instrumentJavaScriptForBrowser(code: string): {
+  instrumentedCode: string;
+  concepts: string[];
+} {
+  if (code.length > 50_000) {
+    throw new AppError(400, 'validation', 'Code exceeds the 50 KB limit.');
+  }
+  try {
+    const instrumentedCode = instrumentJavaScript(code);
+    let concepts: string[] = [];
+    try {
+      concepts = analyzeConcepts(code);
+    } catch {
+      concepts = [];
+    }
+    return { instrumentedCode, concepts };
+  } catch (error) {
+    throw new AppError(
+      400,
+      'syntax_error',
+      error instanceof Error ? error.message : 'JavaScript parse error.'
+    );
+  }
+}
+
+/**
+ * Executes code ONLY when an external execution provider is explicitly configured and
+ * supports the requested language. Arbitrary user code is never executed on the Express host.
+ */
+export async function executeJavaScript(
+  code: string,
+  input: unknown[] = [],
+  languageId = 'javascript'
+): Promise<ExecutionResult> {
+  if (code.length > 50_000) {
+    throw new AppError(400, 'validation', 'Code exceeds the 50 KB limit.');
+  }
+
+  // Validate AST subset up front for JavaScript without executing anything on the host.
+  let preparedCode = code;
+  if (languageId.toLowerCase() === 'javascript' || languageId.toLowerCase() === 'js') {
+    try {
+      preparedCode = instrumentJavaScript(code);
+    } catch (error) {
+      throw new AppError(
+        400,
+        'syntax_error',
+        error instanceof Error ? error.message : 'JavaScript parse error.'
+      );
+    }
+  }
+
+  const provider = getExecutionProvider();
+  const supported = await provider.supportsLanguage(languageId);
+  if (!supported) {
+    throw new AppError(
+      503,
+      'execution_provider_unavailable',
+      'Server-side execution is unavailable because no external execution provider is configured. Execute JavaScript safely inside the browser sandbox.'
+    );
+  }
+
+  return provider.executeCode({
+    languageId,
+    code: preparedCode,
+    input,
+    timeoutMs: env.EXECUTION_TIMEOUT_MS,
   });
 }

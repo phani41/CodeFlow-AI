@@ -62,11 +62,18 @@ export function instrumentJavaScript(code: string): string {
           if (t.isIdentifier(declaration.id) && declaration.init) declaration.init = t.callExpression(t.memberExpression(t.identifier('__trace'), t.identifier('set')), [t.stringLiteral(declaration.id.name), declaration.init, t.numericLiteral(locLine(declaration))]);
         }
       }
-      if (!path.node.test) return;
       const line = locLine(path.node);
-      path.node.test = t.callExpression(t.memberExpression(t.identifier('__trace'), t.identifier('condition')), [t.numericLiteral(line), t.arrowFunctionExpression([], path.node.test)]);
+      if (path.node.test) {
+        path.node.test = t.callExpression(t.memberExpression(t.identifier('__trace'), t.identifier('condition')), [t.numericLiteral(line), t.arrowFunctionExpression([], path.node.test)]);
+      }
       if (!t.isBlockStatement(path.node.body)) path.node.body = t.blockStatement([path.node.body]);
       path.node.body.body.unshift(t.expressionStatement(t.callExpression(t.memberExpression(t.identifier('__trace'), t.identifier('loop')), [t.numericLiteral(line)])));
+    },
+    'ForInStatement|ForOfStatement'(path) {
+      const node = path.node as t.ForInStatement | t.ForOfStatement;
+      const line = locLine(node);
+      if (!t.isBlockStatement(node.body)) node.body = t.blockStatement([node.body]);
+      node.body.body.unshift(t.expressionStatement(t.callExpression(t.memberExpression(t.identifier('__trace'), t.identifier('loop')), [t.numericLiteral(line)])));
     },
     DoWhileStatement(path) {
       const line = locLine(path.node);

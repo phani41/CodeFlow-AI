@@ -59,6 +59,12 @@ export const executeCodeSchema = z
   })
   .strict();
 
+export const instrumentCodeSchema = z
+  .object({
+    code: z.string().min(1).max(50_000),
+  })
+  .strict();
+
 export const createSnippetSchema = z
   .object({
     title: z.string().trim().min(1).max(140),
@@ -107,6 +113,8 @@ export const createPredictionSchema = z
     explanation: z.string().max(5_000).optional(),
     language: languageSchema.default('JavaScript'),
     steps: z.array(z.record(z.string(), z.unknown())).max(500).optional(),
+    truncated: z.boolean().optional(),
+    errorMessage: z.string().max(5_000).nullable().optional(),
   })
   .strict();
 

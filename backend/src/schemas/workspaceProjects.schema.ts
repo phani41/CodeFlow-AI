@@ -200,9 +200,14 @@ export const installDependencySchema = z
       'go',
     ]),
     isDev: z.boolean().default(false),
-    installInContainer: z.boolean().default(false),
+    installViaProvider: z.boolean().optional(),
+    installInContainer: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .transform(({ installViaProvider, installInContainer, ...rest }) => ({
+    ...rest,
+    installViaProvider: Boolean(installViaProvider ?? installInContainer ?? false),
+  }));
 
 export const workspaceFileIdParamSchema = z
   .object({

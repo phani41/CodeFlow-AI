@@ -98,6 +98,46 @@ export const codingApi = {
       kind: input.kind ?? 'Playground',
       language: input.language ?? 'JavaScript',
     }),
+  instrumentCode: (code: string) =>
+    jsonRequest<{ instrumentedCode: string; concepts: string[] }>(
+      '/api/execute/instrument',
+      'POST',
+      { code }
+    ),
+  createSession: (input: {
+    title: string;
+    kind: SessionHistoryItem['kind'];
+    language: string;
+    code: string;
+    input?: unknown[];
+    output?: string | null;
+    errorMessage?: string | null;
+    executionStatus: SessionHistoryItem['executionStatus'];
+    predictionResult?: SessionHistoryItem['predictionResult'];
+    durationMs?: number | null;
+    metadata?: Record<string, unknown>;
+    steps?: Record<string, unknown>[];
+    truncated?: boolean;
+  }) =>
+    jsonRequest<{ session: SessionHistoryItem; trace?: BackendExecutionTrace }>(
+      '/api/sessions',
+      'POST',
+      {
+        title: input.title,
+        kind: input.kind,
+        language: input.language,
+        code: input.code,
+        input: input.input ?? [],
+        output: input.output ?? null,
+        errorMessage: input.errorMessage ?? null,
+        executionStatus: input.executionStatus,
+        predictionResult: input.predictionResult ?? null,
+        durationMs: input.durationMs ?? null,
+        metadata: input.metadata ?? {},
+        ...(input.steps !== undefined ? { steps: input.steps } : {}),
+        ...(input.truncated !== undefined ? { truncated: input.truncated } : {}),
+      }
+    ),
   listTraces: (limit = 25) => apiRequest<CursorPage<BackendExecutionTrace>>(`/api/traces?limit=${limit}`),
   getTraceById: (id: string) =>
     apiRequest<BackendExecutionTrace>(`/api/traces/${encodeURIComponent(id)}`),
@@ -196,7 +236,7 @@ export const workspaceApi = {
       version?: string;
       manager: PackageManagerId;
       isDev?: boolean;
-      installInContainer?: boolean;
+      installViaProvider?: boolean;
     }
   ) =>
     jsonRequest<{ project: WorkspaceProject; installResult?: DependencyInstallResult }>(
@@ -242,16 +282,26 @@ export const assessmentApi = {
     title: string;
     code: string;
     userPrediction: string;
+    actualOutput?: string;
+    correct?: boolean;
     concept?: string;
     language?: LanguageOption;
+    steps?: Array<Record<string, unknown>>;
+    truncated?: boolean;
+    errorMessage?: string | null;
   }) =>
     jsonRequest<PredictionRecord>('/api/predictions', 'POST', {
       challengeSlug: input.challengeSlug,
       title: input.title,
       code: input.code,
       userPrediction: input.userPrediction,
+      ...(input.actualOutput !== undefined ? { actualOutput: input.actualOutput } : {}),
+      ...(input.correct !== undefined ? { correct: input.correct } : {}),
       concept: input.concept,
       language: input.language ?? 'JavaScript',
+      ...(input.steps !== undefined ? { steps: input.steps } : {}),
+      ...(input.truncated !== undefined ? { truncated: input.truncated } : {}),
+      ...(input.errorMessage !== undefined ? { errorMessage: input.errorMessage } : {}),
     }),
   listMisconceptions: (params?: { category?: string; status?: string; limit?: number }) => {
     const qs = new URLSearchParams();

@@ -246,7 +246,7 @@ def run_agent(
             "confidence": 0.35,
             "evidence": [f"{language} source supplied"],
             "concepts": [item.get("topic", language) for item in context] or [language],
-            "suggestions": ["Run the workspace inside its container runtime or ask AI Tutor with a configured model for deep diagnostics."],
+            "suggestions": ["Run the workspace in the Playground runtime or ask AI Tutor with a configured model for deep diagnostics."],
             "sources": sources,
         }
     question = str(payload.get("question", ""))

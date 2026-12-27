@@ -81,7 +81,7 @@ export function Terminal({
               <pre className="whitespace-pre-wrap break-words text-emerald-300">{output}</pre>
             ) : (
               <p className="text-slate-500">
-                Click <span className="text-slate-300">Run Code</span> to execute JavaScript in the sandbox container.
+                Click <span className="text-slate-300">Run Code</span> to execute JavaScript in the isolated browser sandbox.
               </p>
             )}
             {statusNote && (

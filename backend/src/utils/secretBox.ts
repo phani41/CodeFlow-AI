@@ -120,7 +120,7 @@ export function mergeStoredEnvVars(
   });
 }
 
-export function resolveContainerEnvMap(raw: unknown): {
+export function resolveExecutionEnvMap(raw: unknown): {
   envMap: Record<string, string>;
   secretsToRedact: string[];
 } {

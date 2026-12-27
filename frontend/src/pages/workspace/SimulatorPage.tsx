@@ -7,6 +7,7 @@ import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { WHAT_IF_TEMPLATES } from '../../data/starterTemplates';
 import { codingApi, tutorApi } from '../../services/apiService';
+import { runJavaScriptInBrowser } from '../../services/browserExecution';
 import { useAppStore } from '../../store/useAppStore';
 import type { WhatIfTemplate } from '../../types/domain';
 import { computeChangedLines } from '../../utils/format';
@@ -55,17 +56,36 @@ export function SimulatorPage() {
     setRunError(null);
     try {
       const [origRes, modRes] = await Promise.all([
-        codingApi.executeCode({
-          code: originalCode,
+        runJavaScriptInBrowser({ code: originalCode }),
+        runJavaScriptInBrowser({ code: modifiedCode }),
+      ]);
+
+      await Promise.allSettled([
+        codingApi.createSession({
           title: `${scenario.title} (Original)`,
           kind: 'Simulator',
           language: 'JavaScript',
+          code: originalCode,
+          input: [],
+          output: origRes.output || null,
+          errorMessage: origRes.error ?? null,
+          executionStatus: origRes.ok ? 'Completed' : 'Runtime Error',
+          durationMs: origRes.durationMs,
+          steps: origRes.trace as unknown as Array<Record<string, unknown>>,
+          truncated: origRes.truncated,
         }),
-        codingApi.executeCode({
-          code: modifiedCode,
+        codingApi.createSession({
           title: `${scenario.title} (Modified)`,
           kind: 'Simulator',
           language: 'JavaScript',
+          code: modifiedCode,
+          input: [],
+          output: modRes.output || null,
+          errorMessage: modRes.error ?? null,
+          executionStatus: modRes.ok ? 'Completed' : 'Runtime Error',
+          durationMs: modRes.durationMs,
+          steps: modRes.trace as unknown as Array<Record<string, unknown>>,
+          truncated: modRes.truncated,
         }),
       ]);
 
@@ -123,9 +143,9 @@ export function SimulatorPage() {
       });
 
       void fetchProgress();
-      notify('Executed original and modified programs in container.');
+      notify('Executed original and modified programs in browser sandbox.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Side-by-side container execution failed.';
+      const msg = err instanceof Error ? err.message : 'Side-by-side browser execution failed.';
       setRunError(msg);
       notify(msg, 'error');
     } finally {
@@ -282,7 +302,7 @@ export function SimulatorPage() {
         </div>
       ) : (
         <div className="rounded-[12px] border border-dashed border-[#E5E7EB] bg-white p-6 text-center text-xs text-[#64748B]">
-          Click <strong>Run Comparison</strong> to execute both scripts in Docker and inspect real runtime outputs and variable diffs.
+          Click <strong>Run Comparison</strong> to execute both scripts in the browser sandbox and inspect real runtime outputs and variable diffs.
         </div>
       )}
     </div>

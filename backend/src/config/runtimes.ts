@@ -1,4 +1,8 @@
-export type LanguageExecutionMode = 'container' | 'browser-preview' | 'editor-only';
+export type LanguageExecutionMode =
+  | 'browser-sandbox'
+  | 'browser-preview'
+  | 'external-provider'
+  | 'editor-only';
 
 export type PackageManagerId =
   | 'npm'
@@ -20,8 +24,6 @@ export interface LanguageRuntimeConfig {
   defaultEntryFile: string;
   supportedVersions: string[];
   defaultVersion: string;
-  dockerImage: string;
-  versionImages?: Record<string, string>;
   executionMode: LanguageExecutionMode;
   compiled: boolean;
   compileCommand?: string;
@@ -36,6 +38,8 @@ export interface LanguageRuntimeConfig {
   cpus: string;
   pidsLimit: number;
   supportsAstTrace: boolean;
+  available?: boolean;
+  unavailableReason?: string | null;
   notes?: string;
 }
 
@@ -48,7 +52,7 @@ export interface FrameworkConfig {
   buildCommand: string;
   devCommand: string;
   previewPort: number;
-  executionMode: 'browser-preview' | 'container-server';
+  executionMode: 'browser-preview' | 'external-server';
   runtimeRequirement: string;
 }
 
@@ -59,14 +63,12 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     monacoLanguage: 'javascript',
     fileExtensions: ['.js', '.mjs', '.cjs'],
     defaultEntryFile: 'main.js',
-    supportedVersions: ['22', '20', '18'],
-    defaultVersion: '22',
-    dockerImage: 'node:22-alpine',
-    versionImages: { '22': 'node:22-alpine', '20': 'node:20-alpine', '18': 'node:18-alpine' },
-    executionMode: 'container',
+    supportedVersions: ['ES2024 (Browser Sandbox)'],
+    defaultVersion: 'ES2024 (Browser Sandbox)',
+    executionMode: 'browser-sandbox',
     compiled: false,
-    executeCommand: 'node {{entryFile}}',
-    entryPointRule: 'Executes the configured entry file (default main.js) with Node.js.',
+    executeCommand: 'browser-sandbox {{entryFile}}',
+    entryPointRule: 'Executes safely inside an isolated browser sandbox with AST trace capture.',
     packageManagers: ['npm', 'pnpm', 'yarn'],
     dependencyManifestFile: 'package.json',
     dependencyInstallCommand: {
@@ -80,6 +82,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     cpus: '0.5',
     pidsLimit: 64,
     supportsAstTrace: true,
+    notes: 'Runs in an isolated browser sandbox without requiring Docker or server-side execution.',
   },
   {
     id: 'typescript',
@@ -89,12 +92,11 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.ts',
     supportedVersions: ['5.7', '5.5', '5.3'],
     defaultVersion: '5.7',
-    dockerImage: 'node:22-alpine',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'tsc --outDir .codeflow-build --module commonjs --target es2022 {{entryFile}}',
     executeCommand: 'node .codeflow-build/{{entryBase}}.js',
-    entryPointRule: 'Compiles TypeScript sources with tsc into .codeflow-build before executing in Node.js.',
+    entryPointRule: 'Compiles TypeScript sources with tsc into .codeflow-build before executing.',
     packageManagers: ['npm', 'pnpm', 'yarn'],
     dependencyManifestFile: 'package.json',
     dependencyInstallCommand: {
@@ -117,9 +119,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.py',
     supportedVersions: ['3.12', '3.11', '3.10'],
     defaultVersion: '3.12',
-    dockerImage: 'python:3.12-alpine',
-    versionImages: { '3.12': 'python:3.12-alpine', '3.11': 'python:3.11-alpine', '3.10': 'python:3.10-alpine' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'python3 -u {{entryFile}}',
     entryPointRule: 'Executes the Python entry module (default main.py) with unbuffered stdio.',
@@ -144,9 +144,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'Main.java',
     supportedVersions: ['21', '17'],
     defaultVersion: '21',
-    dockerImage: 'eclipse-temurin:21-jdk-alpine',
-    versionImages: { '21': 'eclipse-temurin:21-jdk-alpine', '17': 'eclipse-temurin:17-jdk-alpine' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'mkdir -p .codeflow-out && javac -d .codeflow-out {{allSources:.java}}',
     executeCommand: 'java -Xmx192m -cp .codeflow-out {{entryClass}}',
@@ -172,9 +170,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.c',
     supportedVersions: ['gcc-14', 'gcc-13'],
     defaultVersion: 'gcc-14',
-    dockerImage: 'gcc:14',
-    versionImages: { 'gcc-14': 'gcc:14', 'gcc-13': 'gcc:13' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'gcc -O2 -Wall -Wextra {{allSources:.c}} -o /tmp/app.out -lm',
     executeCommand: '/tmp/app.out',
@@ -195,9 +191,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.cpp',
     supportedVersions: ['g++-14 (C++20)', 'g++-13 (C++17)'],
     defaultVersion: 'g++-14 (C++20)',
-    dockerImage: 'gcc:14',
-    versionImages: { 'g++-14 (C++20)': 'gcc:14', 'g++-13 (C++17)': 'gcc:13' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'g++ -std=c++20 -O2 -Wall -Wextra {{allSources:.cpp}} -o /tmp/app.out',
     executeCommand: '/tmp/app.out',
@@ -218,12 +212,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'Program.cs',
     supportedVersions: ['8.0', '9.0'],
     defaultVersion: '8.0',
-    dockerImage: 'mcr.microsoft.com/dotnet/sdk:8.0-alpine',
-    versionImages: {
-      '8.0': 'mcr.microsoft.com/dotnet/sdk:8.0-alpine',
-      '9.0': 'mcr.microsoft.com/dotnet/sdk:9.0-alpine',
-    },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'dotnet build --nologo',
     executeCommand: 'dotnet run --no-build --nologo',
@@ -245,9 +234,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.go',
     supportedVersions: ['1.23', '1.22'],
     defaultVersion: '1.23',
-    dockerImage: 'golang:1.23-alpine',
-    versionImages: { '1.23': 'golang:1.23-alpine', '1.22': 'golang:1.22-alpine' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'go build -o /tmp/app.out {{entryFile}}',
     executeCommand: '/tmp/app.out',
@@ -270,9 +257,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.rs',
     supportedVersions: ['1.82', '1.80'],
     defaultVersion: '1.82',
-    dockerImage: 'rust:1.82-alpine',
-    versionImages: { '1.82': 'rust:1.82-alpine', '1.80': 'rust:1.80-alpine' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'rustc {{entryFile}} -O -o /tmp/app.out',
     executeCommand: '/tmp/app.out',
@@ -295,9 +280,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'index.php',
     supportedVersions: ['8.3', '8.2'],
     defaultVersion: '8.3',
-    dockerImage: 'php:8.3-cli-alpine',
-    versionImages: { '8.3': 'php:8.3-cli-alpine', '8.2': 'php:8.2-cli-alpine' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'php {{entryFile}}',
     entryPointRule: 'Executes the PHP entry script in CLI mode.',
@@ -319,9 +302,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.rb',
     supportedVersions: ['3.3', '3.2'],
     defaultVersion: '3.3',
-    dockerImage: 'ruby:3.3-alpine',
-    versionImages: { '3.3': 'ruby:3.3-alpine', '3.2': 'ruby:3.2-alpine' },
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'ruby {{entryFile}}',
     entryPointRule: 'Executes the Ruby script via ruby interpreter.',
@@ -342,8 +323,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'Main.kt',
     supportedVersions: ['2.0', '1.9'],
     defaultVersion: '2.0',
-    dockerImage: 'zenika/kotlin:2-jdk21-alpine',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'kotlinc {{allSources:.kt}} -include-runtime -d /tmp/app.jar',
     executeCommand: 'java -Xmx192m -jar /tmp/app.jar',
@@ -364,8 +344,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.swift',
     supportedVersions: ['6.0', '5.10'],
     defaultVersion: '6.0',
-    dockerImage: 'swift:6.0-slim',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: true,
     compileCommand: 'swiftc {{allSources:.swift}} -o /tmp/app.out',
     executeCommand: '/tmp/app.out',
@@ -386,8 +365,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'main.dart',
     supportedVersions: ['3.5', '3.4'],
     defaultVersion: '3.5',
-    dockerImage: 'dart:3.5-sdk',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'dart run {{entryFile}}',
     entryPointRule: 'Runs main() inside the configured Dart entry file.',
@@ -408,11 +386,10 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'query.sql',
     supportedVersions: ['SQLite 3', 'PostgreSQL 17 (Syntax)'],
     defaultVersion: 'SQLite 3',
-    dockerImage: 'nouchka/sqlite3:latest',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'sqlite3 -header -column :memory: < {{entryFile}}',
-    entryPointRule: 'Executes SQL statements cleanly against an ephemeral in-memory SQLite engine.',
+    entryPointRule: 'Executes SQL statements cleanly against an ephemeral SQLite engine when configured.',
     packageManagers: [],
     stdinSupported: false,
     timeoutMs: 5000,
@@ -429,11 +406,10 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'index.html',
     supportedVersions: ['HTML5 Sandbox Preview'],
     defaultVersion: 'HTML5 Sandbox Preview',
-    dockerImage: 'browser-sandbox',
     executionMode: 'browser-preview',
     compiled: false,
     executeCommand: 'sandbox-iframe',
-    entryPointRule: 'Renders workspace HTML/CSS/JS bundles inside an isolated browser iframe preview.',
+    entryPointRule: 'Renders workspace HTML, CSS, and JavaScript bundles inside an isolated browser iframe preview.',
     packageManagers: [],
     stdinSupported: false,
     timeoutMs: 3000,
@@ -441,7 +417,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     cpus: '0.25',
     pidsLimit: 16,
     supportsAstTrace: false,
-    notes: 'Executed in client-side sandboxed iframe preview without backend container overhead.',
+    notes: 'Executed in client-side sandboxed iframe preview without backend execution overhead.',
   },
   {
     id: 'css',
@@ -451,11 +427,10 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'styles.css',
     supportedVersions: ['CSS3 Preview'],
     defaultVersion: 'CSS3 Preview',
-    dockerImage: 'browser-sandbox',
     executionMode: 'browser-preview',
     compiled: false,
     executeCommand: 'sandbox-iframe',
-    entryPointRule: 'Applied alongside index.html inside the sandboxed Web Preview panel.',
+    entryPointRule: 'Applied alongside index.html and workspace JS inside the sandboxed Web Preview panel.',
     packageManagers: [],
     stdinSupported: false,
     timeoutMs: 3000,
@@ -463,6 +438,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     cpus: '0.25',
     pidsLimit: 16,
     supportsAstTrace: false,
+    notes: 'Previewed directly inside the browser sandbox.',
   },
   {
     id: 'json',
@@ -472,7 +448,6 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'data.json',
     supportedVersions: ['RFC 8259'],
     defaultVersion: 'RFC 8259',
-    dockerImage: 'editor-only',
     executionMode: 'editor-only',
     compiled: false,
     executeCommand: 'validate-only',
@@ -494,7 +469,6 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'config.yaml',
     supportedVersions: ['YAML 1.2'],
     defaultVersion: 'YAML 1.2',
-    dockerImage: 'editor-only',
     executionMode: 'editor-only',
     compiled: false,
     executeCommand: 'validate-only',
@@ -516,11 +490,10 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'script.sh',
     supportedVersions: ['GNU Bash 5.2'],
     defaultVersion: 'GNU Bash 5.2',
-    dockerImage: 'bash:5.2-alpine3.20',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'bash {{entryFile}}',
-    entryPointRule: 'Executes inside network-isolated Alpine Bash container.',
+    entryPointRule: 'Executes via a configured external execution provider.',
     packageManagers: [],
     stdinSupported: true,
     timeoutMs: 5000,
@@ -537,11 +510,10 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'script.sh',
     supportedVersions: ['POSIX sh'],
     defaultVersion: 'POSIX sh',
-    dockerImage: 'alpine:3.20',
-    executionMode: 'container',
+    executionMode: 'external-provider',
     compiled: false,
     executeCommand: 'sh {{entryFile}}',
-    entryPointRule: 'Executes POSIX shell script inside Alpine container.',
+    entryPointRule: 'Executes POSIX shell script via a configured external execution provider.',
     packageManagers: [],
     stdinSupported: true,
     timeoutMs: 5000,
@@ -558,7 +530,6 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     defaultEntryFile: 'README.md',
     supportedVersions: ['CommonMark / GFM'],
     defaultVersion: 'CommonMark / GFM',
-    dockerImage: 'browser-sandbox',
     executionMode: 'browser-preview',
     compiled: false,
     executeCommand: 'markdown-preview',
@@ -570,6 +541,7 @@ export const LANGUAGE_RUNTIMES: LanguageRuntimeConfig[] = [
     cpus: '0.25',
     pidsLimit: 16,
     supportsAstTrace: false,
+    notes: 'Rendered directly inside the browser sandbox.',
   },
 ];
 
@@ -583,8 +555,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'npm run build',
     devCommand: 'npm run dev -- --host 0.0.0.0 --port 5173',
     previewPort: 5173,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Node.js runtime + installed React dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Node.js runtime and React dependencies',
   },
   {
     id: 'nextjs',
@@ -595,8 +567,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'npm run build',
     devCommand: 'npm run dev -- -p 3000',
     previewPort: 3000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Node.js runtime + Next.js package dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Node.js runtime and Next.js dependencies',
   },
   {
     id: 'vue',
@@ -607,8 +579,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'npm run build',
     devCommand: 'npm run dev -- --host 0.0.0.0 --port 5173',
     previewPort: 5173,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Node.js runtime + Vue dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Node.js runtime and Vue dependencies',
   },
   {
     id: 'angular',
@@ -619,8 +591,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'npx ng build',
     devCommand: 'npx ng serve --host 0.0.0.0 --port 4200',
     previewPort: 4200,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Node.js runtime + @angular/cli dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Node.js runtime and @angular/cli dependencies',
   },
   {
     id: 'express',
@@ -631,8 +603,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'npm run build',
     devCommand: 'node index.js',
     previewPort: 4000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Node.js runtime + express package',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Node.js runtime and express package',
   },
   {
     id: 'nestjs',
@@ -643,8 +615,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'npm run build',
     devCommand: 'npm run start:dev',
     previewPort: 3000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Node.js runtime + @nestjs/core dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Node.js runtime and @nestjs/core dependencies',
   },
   {
     id: 'fastapi',
@@ -655,8 +627,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'python3 -m py_compile main.py',
     devCommand: 'uvicorn main:app --host 0.0.0.0 --port 8000',
     previewPort: 8000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Python runtime + fastapi & uvicorn packages',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Python runtime and fastapi & uvicorn packages',
   },
   {
     id: 'django',
@@ -667,8 +639,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'python3 manage.py check',
     devCommand: 'python3 manage.py runserver 0.0.0.0:8000',
     previewPort: 8000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Python runtime + django package',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Python runtime and django package',
   },
   {
     id: 'flask',
@@ -679,8 +651,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'python3 -m py_compile app.py',
     devCommand: 'flask --app app run --host 0.0.0.0 --port 5000',
     previewPort: 5000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Python runtime + flask package',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Python runtime and flask package',
   },
   {
     id: 'spring-boot',
@@ -691,8 +663,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'mvn package -DskipTests',
     devCommand: 'mvn spring-boot:run',
     previewPort: 8080,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + JDK + Maven/Gradle + Spring Boot dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with JDK, Maven/Gradle, and Spring Boot dependencies',
   },
   {
     id: 'laravel',
@@ -703,8 +675,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'php artisan config:cache',
     devCommand: 'php artisan serve --host 0.0.0.0 --port 8000',
     previewPort: 8000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + PHP runtime + Composer dependencies',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with PHP runtime and Composer dependencies',
   },
   {
     id: 'aspnet-core',
@@ -714,8 +686,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'dotnet build',
     devCommand: 'dotnet run --urls http://0.0.0.0:5000',
     previewPort: 5000,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + .NET SDK + ASP.NET Core packages',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with .NET SDK and ASP.NET Core packages',
   },
   {
     id: 'flutter',
@@ -725,8 +697,8 @@ export const FRAMEWORK_CONFIGS: FrameworkConfig[] = [
     buildCommand: 'flutter build web',
     devCommand: 'flutter run -d web-server --web-port 8080',
     previewPort: 8080,
-    executionMode: 'container-server',
-    runtimeRequirement: 'Docker + Flutter SDK + Dart pub packages',
+    executionMode: 'external-server',
+    runtimeRequirement: 'External execution provider with Flutter SDK and Dart pub packages',
   },
 ];
 

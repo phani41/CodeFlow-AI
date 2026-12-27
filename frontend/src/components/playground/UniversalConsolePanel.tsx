@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -18,9 +18,15 @@ import type {
   WorkspaceFile,
 } from '../../types/domain';
 import { formatRelativeDate } from '../../utils/format';
+import { buildWebPreviewDocument } from '../../utils/webPreview';
 import { cn } from '../../utils/cn';
 
 type ConsoleTab = 'terminal' | 'output' | 'errors' | 'input' | 'history' | 'preview';
+
+interface PreviewLogEntry {
+  level: 'log' | 'info' | 'warn' | 'error';
+  message: string;
+}
 
 interface UniversalConsolePanelProps {
   executionResult: WorkspaceExecutionResult | null;
@@ -34,9 +40,12 @@ interface UniversalConsolePanelProps {
   loadingSessions: boolean;
   onLoadSessionCode: (code: string, title: string, language: string) => void;
   activeFiles: WorkspaceFile[];
+  activeFilePath?: string | null;
+  activeLanguageId?: string;
+  previewRevision?: number;
   activeRuntime?: LanguageRuntimeConfig;
   activeFramework?: FrameworkConfig;
-  dockerAvailable: boolean;
+  providerAvailable: boolean;
 }
 
 export function UniversalConsolePanel({
@@ -51,11 +60,16 @@ export function UniversalConsolePanel({
   loadingSessions,
   onLoadSessionCode,
   activeFiles,
+  activeFilePath,
+  activeLanguageId,
+  previewRevision = 0,
   activeRuntime,
   activeFramework,
-  dockerAvailable,
+  providerAvailable,
 }: UniversalConsolePanelProps) {
   const [tab, setTab] = useState<ConsoleTab>('terminal');
+  const [previewLogs, setPreviewLogs] = useState<PreviewLogEntry[]>([]);
+  const previewId = useId();
   const termContainerRef = useRef<HTMLDivElement>(null);
   const termInstanceRef = useRef<import('@xterm/xterm').Terminal | null>(null);
   const fitAddonRef = useRef<import('@xterm/addon-fit').FitAddon | null>(null);
@@ -69,6 +83,33 @@ export function UniversalConsolePanel({
       setTab('preview');
     }
   }, [executionResult]);
+
+  useEffect(() => {
+    setPreviewLogs([]);
+  }, [previewRevision, activeFilePath, activeFiles]);
+
+  useEffect(() => {
+    const onPreviewMessage = (event: MessageEvent) => {
+      const data = event.data as {
+        source?: string;
+        previewId?: string;
+        level?: PreviewLogEntry['level'];
+        message?: string;
+      } | null;
+      if (!data || data.source !== 'codeflow-web-preview' || data.previewId !== previewId) {
+        return;
+      }
+      setPreviewLogs((prev) => [
+        ...prev.slice(-49),
+        {
+          level: data.level || 'log',
+          message: String(data.message ?? ''),
+        },
+      ]);
+    };
+    window.addEventListener('message', onPreviewMessage);
+    return () => window.removeEventListener('message', onPreviewMessage);
+  }, [previewId]);
 
   useEffect(() => {
     let disposed = false;
@@ -146,34 +187,26 @@ export function UniversalConsolePanel({
     fitAddonRef.current?.fit();
   }, [terminalLines, xtermReady, tab]);
 
-  const previewHtml = useMemo(() => {
-    const nonFolders = activeFiles.filter((f) => !f.isFolder);
-    const htmlFile = nonFolders.find((f) => f.path.toLowerCase().endsWith('.html'));
-    const cssFiles = nonFolders.filter((f) => f.path.toLowerCase().endsWith('.css'));
-    const mdFile = nonFolders.find((f) => f.path.toLowerCase().endsWith('.md'));
-
-    if (htmlFile) {
-      const cssTags = cssFiles.map((c) => `<style>\n${c.content}\n</style>`).join('\n');
-      return `${cssTags}\n${htmlFile.content}`;
-    }
-    if (mdFile) {
-      const escaped = mdFile.content
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      return `<!doctype html><html><body style="font-family:Inter,sans-serif;padding:16px;color:#172033;white-space:pre-wrap;">${escaped}</body></html>`;
-    }
-    if (cssFiles.length > 0) {
-      return `<!doctype html><html><head><style>${cssFiles
-        .map((c) => c.content)
-        .join('\n')}</style></head><body style="font-family:Inter,sans-serif;padding:16px;"><h3>CSS Preview</h3><p>Add an index.html file in this workspace to preview full HTML + CSS styling.</p></body></html>`;
-    }
-    return null;
-  }, [activeFiles]);
+  const builtPreview = useMemo(
+    () =>
+      buildWebPreviewDocument({
+        files: activeFiles,
+        activeFilePath,
+        activeLanguageId,
+        previewId,
+      }),
+    [activeFiles, activeFilePath, activeLanguageId, previewId]
+  );
 
   const statusBadge = useMemo(() => {
     if (running) {
-      return { text: 'Running in container…', cls: 'text-[#8B7CF6]' };
+      return {
+        text:
+          activeRuntime?.executionMode === 'browser-sandbox'
+            ? 'Running in browser sandbox…'
+            : 'Running via execution provider…',
+        cls: 'text-[#8B7CF6]',
+      };
     }
     if (!executionResult) {
       return { text: 'Ready', cls: 'text-slate-400' };
@@ -197,7 +230,7 @@ export function UniversalConsolePanel({
           cls: 'text-rose-400',
         };
     }
-  }, [executionResult, running]);
+  }, [executionResult, running, activeRuntime?.executionMode]);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#111827] text-slate-200">
@@ -258,7 +291,10 @@ export function UniversalConsolePanel({
           )}
           <button
             type="button"
-            onClick={onClearConsole}
+            onClick={() => {
+              setPreviewLogs([]);
+              onClearConsole();
+            }}
             className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
           >
             <Trash2 className="h-3 w-3" /> Clear
@@ -274,7 +310,7 @@ export function UniversalConsolePanel({
               {terminalLines.length === 0 ? (
                 <p className="text-slate-500">
                   Terminal ready. Run code to execute in {activeRuntime?.displayName ?? 'the configured runtime'}{' '}
-                  ({activeRuntime?.executionMode ?? 'container'}).
+                  ({activeRuntime?.executionMode ?? 'browser-sandbox'}).
                 </p>
               ) : (
                 terminalLines.map((line, i) => (
@@ -318,13 +354,14 @@ export function UniversalConsolePanel({
         {tab === 'input' && (
           <div className="space-y-2">
             <label className="block font-sans text-xs text-slate-300">
-              Standard input (<code className="text-slate-100">stdin</code>) streamed into the execution container:
+              Standard input (<code className="text-slate-100">stdin</code> / JavaScript{' '}
+              <code className="text-slate-100">input</code> array):
             </label>
             <textarea
               rows={4}
               value={stdinValue}
               onChange={(e) => onStdinChange(e.target.value)}
-              placeholder="Enter standard input lines passed to your program…"
+              placeholder='Enter stdin lines (or a JSON array such as [42, "hello"] for JavaScript input)…'
               className="w-full rounded-[8px] border border-slate-700 bg-slate-900 p-2.5 font-mono text-xs text-slate-100 outline-none focus:border-[#635BDB]"
             />
           </div>
@@ -335,7 +372,7 @@ export function UniversalConsolePanel({
             {loadingSessions ? (
               <p className="text-xs text-slate-400">Loading execution history…</p>
             ) : sessions.length === 0 ? (
-              <p className="text-xs text-slate-500">No container execution runs persisted yet.</p>
+              <p className="text-xs text-slate-500">No execution runs persisted yet.</p>
             ) : (
               sessions.slice(0, 15).map((item) => (
                 <div
@@ -376,25 +413,46 @@ export function UniversalConsolePanel({
 
         {tab === 'preview' && (
           <div className="flex h-full min-h-[160px] flex-col gap-2 font-sans">
-            {activeFramework && activeFramework.executionMode === 'container-server' && (
+            {activeFramework && activeFramework.executionMode === 'external-server' && (
               <div className="rounded-[8px] border border-amber-500/30 bg-amber-950/30 p-2.5 text-xs text-amber-200">
-                <strong>{activeFramework.name}</strong> requires an isolated dev-server container ({activeFramework.devCommand} on port {activeFramework.previewPort}).{' '}
-                {dockerAvailable
+                <strong>{activeFramework.name}</strong> requires an external server execution provider ({activeFramework.devCommand} on port {activeFramework.previewPort}).{' '}
+                {providerAvailable
                   ? `Ensure workspace has ${activeFramework.configFile} configured.`
-                  : 'Docker Engine is not available on this host, so framework dev servers cannot start.'}
+                  : 'No external execution provider is configured, so framework dev servers cannot start.'}
               </div>
             )}
 
-            {previewHtml ? (
-              <iframe
-                title="Sandboxed Web Preview"
-                sandbox="allow-scripts"
-                srcDoc={previewHtml}
-                className="h-full min-h-[150px] w-full flex-1 rounded-[8px] border border-slate-700 bg-white"
-              />
+            {builtPreview.html ? (
+              <>
+                <iframe
+                  key={`${previewId}-${previewRevision}`}
+                  title="Sandboxed Web Preview"
+                  sandbox="allow-scripts"
+                  srcDoc={builtPreview.html}
+                  className="h-full min-h-[150px] w-full flex-1 rounded-[8px] border border-slate-700 bg-white"
+                />
+                {previewLogs.length > 0 && (
+                  <div className="max-h-24 overflow-y-auto rounded-[8px] border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px]">
+                    {previewLogs.map((entry, idx) => (
+                      <div
+                        key={`${idx}-${entry.message.slice(0, 10)}`}
+                        className={cn(
+                          entry.level === 'error'
+                            ? 'text-rose-300'
+                            : entry.level === 'warn'
+                            ? 'text-amber-300'
+                            : 'text-emerald-300'
+                        )}
+                      >
+                        [{entry.level}] {entry.message}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             ) : (
               <p className="text-xs text-slate-400">
-                Add an <code className="text-slate-200">index.html</code>, <code className="text-slate-200">.css</code>, or <code className="text-slate-200">.md</code> file to this workspace to render a live sandboxed preview here.
+                Add an <code className="text-slate-200">index.html</code>, <code className="text-slate-200">.css</code>, or <code className="text-slate-200">.md</code> file (alongside any workspace <code className="text-slate-200">.js</code> files) to render a live sandboxed HTML, CSS, and JavaScript preview here.
               </p>
             )}
           </div>

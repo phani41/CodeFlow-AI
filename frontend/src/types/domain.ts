@@ -55,7 +55,11 @@ export type PackageManagerId =
   | 'cargo'
   | 'go';
 
-export type LanguageExecutionMode = 'container' | 'browser-preview' | 'editor-only';
+export type LanguageExecutionMode =
+  | 'browser-sandbox'
+  | 'browser-preview'
+  | 'external-provider'
+  | 'editor-only';
 
 export interface LanguageRuntimeConfig {
   id: string;
@@ -65,8 +69,6 @@ export interface LanguageRuntimeConfig {
   defaultEntryFile: string;
   supportedVersions: string[];
   defaultVersion: string;
-  dockerImage: string;
-  versionImages?: Record<string, string>;
   executionMode: LanguageExecutionMode;
   compiled: boolean;
   compileCommand?: string;
@@ -80,6 +82,8 @@ export interface LanguageRuntimeConfig {
   cpus: string;
   pidsLimit: number;
   supportsAstTrace: boolean;
+  available?: boolean;
+  unavailableReason?: string | null;
   notes?: string;
 }
 
@@ -92,14 +96,18 @@ export interface FrameworkConfig {
   buildCommand: string;
   devCommand: string;
   previewPort: number;
-  executionMode: 'browser-preview' | 'container-server';
+  executionMode: 'browser-preview' | 'external-server';
   runtimeRequirement: string;
 }
 
 export interface RuntimeRegistryStatus {
-  dockerAvailable: boolean;
-  dockerVersion: string | null;
-  dockerReason: string | null;
+  externalProviderConfigured: boolean;
+  externalProviderAvailable: boolean;
+  providerId: string;
+  providerName: string;
+  providerReason: string | null;
+  browserLanguages: string[];
+  supportedExternalLanguages: string[];
   languages: LanguageRuntimeConfig[];
   frameworks: FrameworkConfig[];
 }
@@ -163,6 +171,7 @@ export interface WorkspaceExecutionResult {
     | 'preview_ready'
     | 'editor_only';
   unavailableReason?: string;
+  providerId?: string;
   languageId: string;
   languageName: string;
   runtimeVersion: string;

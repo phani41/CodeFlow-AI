@@ -5,6 +5,7 @@ import {
   createSessionSchema,
   createSnippetSchema,
   executeCodeSchema,
+  instrumentCodeSchema,
   sessionsQuerySchema,
   updateSnippetSchema,
   upsertDraftSnippetSchema,
@@ -18,6 +19,7 @@ import {
   getCodingSessionById,
   getDraftSnippet,
   getExecutionTraceById,
+  instrumentCodeForBrowser,
   listCodingSessions,
   listExecutionTraces,
   listSavedSnippets,
@@ -64,6 +66,15 @@ export function createCodingRouter(): Router {
       const { profileId } = getAuthContext(req);
       await deleteCodingSession(profileId, parseUuidParam(req));
       return res.status(204).send();
+    })
+  );
+
+  router.post(
+    '/execute/instrument',
+    wrapRoute(async (req, res) => {
+      const body = instrumentCodeSchema.parse(req.body);
+      const result = instrumentCodeForBrowser(body.code);
+      return res.json(result);
     })
   );
 

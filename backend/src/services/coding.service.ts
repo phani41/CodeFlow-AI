@@ -4,7 +4,7 @@ import { AppError, mapDatabaseError } from '../middleware/errorHandler.js';
 import type { CursorPage, TraceEvent } from '../types.js';
 import type { Database, Json } from '../types/database.types.js';
 import { buildCursorFilter, decodeCursor, finalizeCursorPage } from '../utils/pagination.js';
-import { executeJavaScript } from './execution.js';
+import { executeJavaScript, instrumentJavaScriptForBrowser } from './execution.js';
 
 type SessionRow = Database['public']['Tables']['coding_sessions']['Row'];
 type TraceRow = Database['public']['Tables']['execution_traces']['Row'];
@@ -205,13 +205,13 @@ export async function createCodingSession(
 ): Promise<{ session: CodingSessionDto; trace?: ExecutionTraceDto }> {
   const supabase = getSupabaseClient();
 
-  if (input.steps && input.steps.length > 0) {
+  if (input.steps !== undefined) {
     const { data: rpcData, error: rpcErr } = await supabase.rpc('rpc_record_execution_bundle', {
       p_user_id: profileId,
       p_clerk_user_id: clerkUserId,
       p_title: input.title,
       p_kind: input.kind,
-      p_language: input.language,
+      p_language: normalizeDisplayLanguage(input.language),
       p_code: input.code,
       p_input: input.input as Json,
       p_output: (input.output ?? null) as unknown as string,
@@ -270,6 +270,10 @@ export async function deleteCodingSession(profileId: string, sessionId: string):
   if (error) throw mapDatabaseError(error, 'Failed to delete coding session.');
 }
 
+export function instrumentCodeForBrowser(code: string) {
+  return instrumentJavaScriptForBrowser(code);
+}
+
 export async function executeAndPersistCode(
   profileId: string,
   clerkUserId: string,
@@ -281,7 +285,7 @@ export async function executeAndPersistCode(
     language: 'JavaScript' | 'Python' | 'TypeScript';
   }
 ) {
-  const result = await executeJavaScript(input.code, input.input);
+  const result = await executeJavaScript(input.code, input.input, input.language);
   const supabase = getSupabaseClient();
 
   const { data: rpcData, error: rpcErr } = await supabase.rpc('rpc_record_execution_bundle', {

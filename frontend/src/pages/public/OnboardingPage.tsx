@@ -174,7 +174,7 @@ export function OnboardingPage() {
                 Choose your language & learning goals
               </h1>
               <p className="mt-1 text-sm text-[#64748B]">
-                JavaScript execution runs inside the restricted CodeFlow sandbox container.
+                JavaScript execution runs safely inside an isolated browser sandbox, with HTML/CSS/JS live preview.
               </p>
             </div>
 

@@ -100,7 +100,9 @@ vi.mock('./config/env.js', () => ({
     AI_SERVICE_URL: 'http://127.0.0.1:8000',
     AI_SERVICE_SECRET: 'test-secret',
     AI_REQUEST_TIMEOUT_MS: 150000,
-    EXECUTION_IMAGE: 'codeflow-runner:local',
+    EXECUTION_PROVIDER: 'none',
+    EXECUTION_PROVIDER_URL: '',
+    EXECUTION_PROVIDER_API_KEY: '',
     EXECUTION_TIMEOUT_MS: 3000,
     WORKSPACE_SECRET_KEY: 'test-workspace-secret-key-32-bytes!!',
     SUPABASE_URL: 'https://test.supabase.co',
@@ -642,13 +644,19 @@ describe('Express Clerk + Supabase API suite', () => {
       auth: 'clerk',
       database: 'supabase',
       dbConnected: true,
-      execution: 'docker-container-required',
+      execution: {
+        browserSandbox: true,
+        browserPreview: true,
+        externalProvider: 'none',
+        externalProviderAvailable: false,
+      },
     });
 
     const docsRes = await request('/api-docs');
     const docs = (await docsRes.json()) as { paths: Record<string, unknown> };
     expect(docsRes.status).toBe(200);
     expect(docs.paths).toHaveProperty('/api/webhooks/clerk');
+    expect(docs.paths).toHaveProperty('/api/execute/instrument');
     expect(docs.paths).toHaveProperty('/api/settings');
     expect(docs.paths).toHaveProperty('/api/learning-topics');
     expect(docs.paths).toHaveProperty('/api/snippets');
@@ -982,15 +990,51 @@ describe('Express Clerk + Supabase API suite', () => {
   });
 
   it('supports universal multi-language runtimes, project/file CRUD, ownership isolation, secret masking, and multi-language snippets', async () => {
+    const instrumentOk = await request('/api/execute/instrument', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ code: 'let x = 1; console.log(x);' }),
+    });
+    expect(instrumentOk.status).toBe(200);
+    expect(await instrumentOk.json()).toMatchObject({
+      instrumentedCode: expect.stringContaining('__trace.set'),
+      concepts: expect.arrayContaining(['variables']),
+    });
+
+    const instrumentBad = await request('/api/execute/instrument', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ code: 'import fs from "node:fs";' }),
+    });
+    expect(instrumentBad.status).toBe(400);
+
+    const serverExecUnavail = await request('/api/execute', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ code: 'console.log(1);', language: 'JavaScript' }),
+    });
+    expect(serverExecUnavail.status).toBe(503);
+    expect(await serverExecUnavail.json()).toMatchObject({
+      error: { code: 'execution_provider_unavailable' },
+    });
+
     const runtimesRes = await request('/api/runtimes', {
       headers: { authorization: 'Bearer valid_alice' },
     });
     expect(runtimesRes.status).toBe(200);
     const runtimes = (await runtimesRes.json()) as {
-      dockerAvailable: boolean;
-      languages: Array<{ id: string }>;
+      externalProviderConfigured: boolean;
+      externalProviderAvailable: boolean;
+      providerId: string;
+      browserLanguages: string[];
+      languages: Array<{ id: string; available?: boolean }>;
       frameworks: Array<{ id: string }>;
     };
+    expect(runtimes.externalProviderAvailable).toBe(false);
+    expect(runtimes.providerId).toBe('none');
+    expect(runtimes.browserLanguages).toEqual(expect.arrayContaining(['javascript', 'html', 'css']));
+    expect(runtimes.languages.find((l) => l.id === 'javascript')?.available).toBe(true);
+    expect(runtimes.languages.find((l) => l.id === 'python')?.available).toBe(false);
     expect(runtimes.languages.length).toBeGreaterThanOrEqual(20);
     expect(runtimes.frameworks.length).toBeGreaterThanOrEqual(10);
 
@@ -1030,7 +1074,7 @@ describe('Express Clerk + Supabase API suite', () => {
     const depRes = await request(`/api/workspaces/${project.id}/dependencies`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
-      body: JSON.stringify({ packageName: 'pydantic', version: '2.9.0', manager: 'pip', installInContainer: false }),
+      body: JSON.stringify({ packageName: 'pydantic', version: '2.9.0', manager: 'pip', installViaProvider: false }),
     });
     expect(depRes.status).toBe(200);
 
@@ -1048,7 +1092,7 @@ describe('Express Clerk + Supabase API suite', () => {
     expect(rustSnippet.status).toBe(201);
     expect(await rustSnippet.json()).toMatchObject({ language: 'Rust' });
 
-    // Workspace execution reports clear unavailable state when Docker CLI/Engine is absent (never fakes output)
+    // Workspace execution reports clear unavailable state when no external provider is configured (never fakes output)
     const execRes = await request(`/api/workspaces/${project.id}/execute`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
@@ -1059,8 +1103,25 @@ describe('Express Clerk + Supabase API suite', () => {
       executionMode: string;
       status: string;
       executionAvailable: boolean;
+      unavailableReason?: string;
     };
-    expect(['completed', 'runtime_error', 'unavailable']).toContain(execBody.status);
+    expect(execBody.executionAvailable).toBe(false);
+    expect(execBody.status).toBe('unavailable');
+    expect(execBody.unavailableReason).toMatch(/no external execution provider/i);
+
+    // Browser-preview languages return preview_ready without requiring an external provider
+    const htmlPreviewRes = await request(`/api/workspaces/${project.id}/execute`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer valid_alice' },
+      body: JSON.stringify({ language: 'html', stdin: '' }),
+    });
+    expect(htmlPreviewRes.status).toBe(200);
+    expect(await htmlPreviewRes.json()).toMatchObject({
+      ok: true,
+      executionAvailable: true,
+      executionMode: 'browser-preview',
+      status: 'preview_ready',
+    });
   });
 
   it('proxies AI requests with x-service-key, persists metadata, and surfaces timeout/unavailable errors cleanly', async () => {

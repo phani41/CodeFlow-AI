@@ -145,24 +145,26 @@ export async function submitPrediction(
     explanation?: string;
     language: 'JavaScript' | 'Python' | 'TypeScript';
     steps?: Record<string, unknown>[];
+    truncated?: boolean;
+    errorMessage?: string | null;
   }
 ) {
   const userPrediction = (input.userPrediction ?? input.prediction ?? '').trim();
   let actualOutput = input.actualOutput;
   let correct = input.correct;
   let trace: TraceEvent[] = (input.steps as TraceEvent[] | undefined) ?? [];
-  let truncated = false;
-  let errorMessage: string | null = null;
+  let truncated = Boolean(input.truncated);
+  let errorMessage: string | null = input.errorMessage ?? null;
 
   if (actualOutput === undefined) {
-    const execResult = await executeJavaScript(input.code);
+    const execResult = await executeJavaScript(input.code, [], input.language);
     actualOutput = execResult.output;
     correct = execResult.ok && userPrediction === execResult.output.trim();
     trace = execResult.trace;
     truncated = execResult.truncated;
     errorMessage = execResult.error ?? null;
   } else if (correct === undefined) {
-    correct = userPrediction === actualOutput.trim();
+    correct = !errorMessage && userPrediction === actualOutput.trim();
   }
 
   let detectedConcepts: string[] = [];

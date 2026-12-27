@@ -164,8 +164,13 @@ interface AppState {
     title: string;
     code: string;
     userPrediction: string;
+    actualOutput?: string;
+    correct?: boolean;
     concept?: string;
     language?: LanguageOption;
+    steps?: Array<Record<string, unknown>>;
+    truncated?: boolean;
+    errorMessage?: string | null;
   }) => Promise<PredictionRecord>;
 
   fetchMisconceptions: (params?: { category?: string }) => Promise<void>;

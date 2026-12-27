@@ -9,18 +9,15 @@ import { AppError, mapDatabaseError } from '../middleware/errorHandler.js';
 import type { Database, Json } from '../types/database.types.js';
 import {
   mergeStoredEnvVars,
-  resolveContainerEnvMap,
+  resolveExecutionEnvMap,
   toPublicEnvVars,
   type PublicEnvVar,
 } from '../utils/secretBox.js';
 import {
-  checkDockerAvailability,
-  executeWorkspaceInContainer,
-  installDependencyInContainer,
-  stopWorkspaceExecution,
+  getExecutionProvider,
   type DependencyInstallOutput,
   type WorkspaceExecutionOutput,
-} from './containerExec.js';
+} from './executionProvider.js';
 
 type ProjectRow = Database['public']['Tables']['workspace_projects']['Row'];
 type FileRow = Database['public']['Tables']['workspace_files']['Row'];
@@ -134,12 +131,43 @@ async function assertProjectOwnership(profileId: string, projectId: string): Pro
 }
 
 export async function getRuntimeRegistryStatus() {
-  const docker = await checkDockerAvailability();
+  const provider = getExecutionProvider();
+  const status = await provider.getStatus();
+  const languages = LANGUAGE_RUNTIMES.map((lang) => {
+    if (lang.executionMode === 'browser-sandbox' || lang.executionMode === 'browser-preview') {
+      return { ...lang, available: true, unavailableReason: null };
+    }
+    if (lang.executionMode === 'editor-only') {
+      return {
+        ...lang,
+        available: false,
+        unavailableReason: lang.notes ?? `${lang.displayName} is validated in the editor only.`,
+      };
+    }
+    const supported =
+      status.available &&
+      (status.supportedLanguages.length === 0 || status.supportedLanguages.includes(lang.id));
+    return {
+      ...lang,
+      available: supported,
+      unavailableReason: supported
+        ? null
+        : status.reason ??
+          `${lang.displayName} execution is currently unavailable because no external execution provider is configured.`,
+    };
+  });
+
   return {
-    dockerAvailable: docker.available,
-    dockerVersion: docker.version ?? null,
-    dockerReason: docker.reason ?? null,
-    languages: LANGUAGE_RUNTIMES,
+    externalProviderConfigured: status.configured,
+    externalProviderAvailable: status.available,
+    providerId: status.providerId,
+    providerName: status.providerName,
+    providerReason: status.reason,
+    browserLanguages: languages
+      .filter((l) => l.executionMode === 'browser-sandbox' || l.executionMode === 'browser-preview')
+      .map((l) => l.id),
+    supportedExternalLanguages: status.supportedLanguages,
+    languages,
     frameworks: FRAMEWORK_CONFIGS,
   };
 }
@@ -545,7 +573,7 @@ export async function installProjectDependency(
     version: string;
     manager: PackageManagerId;
     isDev: boolean;
-    installInContainer: boolean;
+    installViaProvider: boolean;
   }
 ): Promise<{
   project: WorkspaceProjectDto;
@@ -564,8 +592,8 @@ export async function installProjectDependency(
   ];
 
   let installResult: DependencyInstallOutput | undefined;
-  if (input.installInContainer) {
-    installResult = await installDependencyInContainer({
+  if (input.installViaProvider) {
+    installResult = await getExecutionProvider().installDependency({
       languageId: existing.language,
       runtimeVersion: existing.runtime_version,
       manager: input.manager,
@@ -649,13 +677,13 @@ export async function executeWorkspaceProject(
     fileMap.set(override.path, override);
   }
 
-  const { envMap, secretsToRedact } = resolveContainerEnvMap(projectRow.env_vars);
+  const { envMap, secretsToRedact } = resolveExecutionEnvMap(projectRow.env_vars);
   const compilerArgsFromConfig = Array.isArray(detail.projectConfig.compilerArgs)
     ? detail.projectConfig.compilerArgs.map(String)
     : [];
   const mergedCompilerArgs = input.compilerArgs ?? compilerArgsFromConfig;
 
-  const execOutput = await executeWorkspaceInContainer({
+  const execOutput = await getExecutionProvider().executeWorkspace({
     profileId,
     runId: input.runId,
     languageId: input.language || detail.language,
@@ -670,7 +698,10 @@ export async function executeWorkspaceProject(
   });
 
   let sessionId: string | undefined;
-  if (execOutput.executionAvailable && execOutput.executionMode === 'container') {
+  if (
+    execOutput.executionAvailable &&
+    (execOutput.executionMode === 'external-provider' || execOutput.executionMode === 'browser-sandbox')
+  ) {
     const entryPath = input.entryFile || detail.entryFile;
     const entryContent = fileMap.get(entryPath)?.content ?? '';
     const nowIso = new Date().toISOString();
@@ -720,6 +751,6 @@ export async function cancelWorkspaceExecution(
   runId: string
 ): Promise<{ stopped: boolean }> {
   await assertProjectOwnership(profileId, projectId);
-  const stopped = await stopWorkspaceExecution(profileId, runId);
+  const stopped = await getExecutionProvider().stopExecution(profileId, runId);
   return { stopped };
 }

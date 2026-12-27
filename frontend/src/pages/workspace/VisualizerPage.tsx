@@ -118,7 +118,7 @@ export function VisualizerPage() {
       <PageHeader
         eyebrow="Step-by-Step Runtime State"
         title="Execution Visualizer"
-        description="Replay real container-recorded execution events, variable state changes, conditions, loop iterations, and call stacks."
+        description="Replay recorded execution events, variable state changes, conditions, loop iterations, and call stacks."
         action={
           traces.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">

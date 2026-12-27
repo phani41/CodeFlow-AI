@@ -16,7 +16,8 @@ import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
 import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { TEST_SUITE_TEMPLATES } from '../../data/starterTemplates';
-import { codingApi, tutorApi } from '../../services/apiService';
+import { tutorApi } from '../../services/apiService';
+import { runJavaScriptInBrowser } from '../../services/browserExecution';
 import { useAppStore } from '../../store/useAppStore';
 import type { GeneratedTestCase, TestSuiteTemplate } from '../../types/domain';
 import { formatRelativeDate } from '../../utils/format';
@@ -105,7 +106,7 @@ export function TestGeneratorPage() {
       if (res.mode === 'local_retrieval' || mapped.some((c) => !c.expectedVerified)) {
         setAiModeNote(
           res.explanation ||
-            'Starter inputs generated without an LLM key. Set expected outputs below or run cases in Docker to capture actual output.'
+            'Starter inputs generated without an LLM key. Set expected outputs below or run cases in the browser sandbox to capture actual output.'
         );
       }
       notify(`Loaded ${mapped.length} test case(s) from AI service.`);
@@ -145,12 +146,10 @@ export function TestGeneratorPage() {
           continue;
         }
 
-        const execRes = await codingApi.executeCode({
+        const execRes = await runJavaScriptInBrowser({
           code,
           input: parsedInput,
-          title: `${preset.title} — ${tc.label}`,
-          kind: 'Playground',
-          language: 'JavaScript',
+          instrumentTrace: false,
         });
 
         const actual = execRes.ok ? execRes.output : `Error: ${execRes.error || 'failed'}`;
@@ -180,7 +179,7 @@ export function TestGeneratorPage() {
         code,
         cases: updatedCases,
       });
-      notify('Executed test suite in container and saved run to Supabase.');
+      notify('Executed test suite in browser sandbox and saved run to Supabase.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Test suite execution failed.';
       setActionError(msg);
@@ -199,7 +198,7 @@ export function TestGeneratorPage() {
       <PageHeader
         eyebrow="AI Test Synthesis"
         title="Test Generator"
-        description="Generate normal, boundary, edge, and invalid test cases via the AI service and execute them inside the backend container."
+        description="Generate normal, boundary, edge, and invalid test cases via the AI service and execute them inside the isolated browser sandbox."
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void handleGenerate()} disabled={generating || running}>
@@ -259,7 +258,7 @@ export function TestGeneratorPage() {
                 {evaluated
                   ? `${passedCount} passed, ${failedCount} failed`
                   : cases.length > 0
-                  ? 'Click Run Test Suite to evaluate in Docker'
+                  ? 'Click Run Test Suite to evaluate in browser sandbox'
                   : 'No cases generated yet'}
               </p>
             </div>
