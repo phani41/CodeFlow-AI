@@ -30,7 +30,7 @@ function AuthGate({ children }: { children: ReactNode }) {
 
   if (!isLoaded) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#F8FAFC] text-[#172033]">
+      <div className="relative z-10 flex min-h-screen flex-col items-center justify-center gap-3 bg-transparent text-[#172033]">
         <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#E5E7EB] border-t-[#635BDB]" />
         <p className="text-xs font-medium text-[#64748B]">Verifying your session…</p>
         <ClerkFailed>

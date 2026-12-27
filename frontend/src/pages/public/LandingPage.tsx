@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Show, UserButton } from '@clerk/react';
+import { UserButton, useAuth } from '@clerk/react';
 import {
   Activity,
   ArrowRight,
@@ -121,9 +121,10 @@ const FAQS = [
 
 export function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { isSignedIn } = useAuth();
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#172033]">
+    <div className="relative z-10 min-h-screen bg-transparent text-[#172033]">
       <header className="sticky top-0 z-30 border-b border-[#E5E7EB] bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex items-center">
@@ -146,29 +147,32 @@ export function LandingPage() {
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
-            <Show when="signed-in">
-              <Link
-                to="/dashboard"
-                className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#5249C9]"
-              >
-                Open Dashboard <ArrowRight className="h-4 w-4" />
-              </Link>
-              <UserButton />
-            </Show>
-            <Show when="signed-out">
-              <Link
-                to="/login"
-                className="rounded-[10px] px-3.5 py-2 text-sm font-semibold text-[#172033] hover:bg-[#F1F5F9]"
-              >
-                Login
-              </Link>
-              <Link
-                to="/signup"
-                className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#5249C9]"
-              >
-                Sign Up <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Show>
+            {isSignedIn ? (
+              <>
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#5249C9]"
+                >
+                  Open Dashboard <ArrowRight className="h-4 w-4" />
+                </Link>
+                <UserButton />
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/login"
+                  className="rounded-[10px] px-3.5 py-2 text-sm font-semibold text-[#172033] hover:bg-[#F1F5F9]"
+                >
+                  Login
+                </Link>
+                <Link
+                  to="/signup"
+                  className="inline-flex items-center gap-2 rounded-[10px] bg-[#635BDB] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#5249C9]"
+                >
+                  Sign Up <ArrowRight className="h-4 w-4" />
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -194,28 +198,29 @@ export function LandingPage() {
                 Architecture
               </a>
               <div className="mt-2 flex gap-2 border-t border-[#E5E7EB] pt-3">
-                <Show when="signed-in">
+                {isSignedIn ? (
                   <Link
                     to="/dashboard"
                     className="flex-1 rounded-[10px] bg-[#635BDB] py-2 text-center font-semibold text-white"
                   >
                     Open Dashboard
                   </Link>
-                </Show>
-                <Show when="signed-out">
-                  <Link
-                    to="/login"
-                    className="flex-1 rounded-[10px] border border-[#E5E7EB] py-2 text-center font-semibold text-[#172033]"
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    to="/signup"
-                    className="flex-1 rounded-[10px] bg-[#635BDB] py-2 text-center font-semibold text-white"
-                  >
-                    Sign Up
-                  </Link>
-                </Show>
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      className="flex-1 rounded-[10px] border border-[#E5E7EB] py-2 text-center font-semibold text-[#172033]"
+                    >
+                      Login
+                    </Link>
+                    <Link
+                      to="/signup"
+                      className="flex-1 rounded-[10px] bg-[#635BDB] py-2 text-center font-semibold text-white"
+                    >
+                      Sign Up
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -223,7 +228,7 @@ export function LandingPage() {
       </header>
 
       {/* Hero + Dashboard Preview */}
-      <section className="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20">
+      <section className="relative z-10 mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 sm:pt-16 lg:px-8 lg:pt-20">
         <div className="grid items-center gap-12 lg:grid-cols-12">
           <div className="lg:col-span-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-[#635BDB]/20 bg-[#EEF0FF] px-3 py-1 text-xs font-semibold text-[#635BDB]">
@@ -238,22 +243,12 @@ export function LandingPage() {
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
-              <Show when="signed-in">
-                <Link
-                  to="/dashboard"
-                  className="inline-flex items-center gap-2 rounded-[12px] bg-[#635BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5249C9]"
-                >
-                  Start Learning <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Show>
-              <Show when="signed-out">
-                <Link
-                  to="/signup"
-                  className="inline-flex items-center gap-2 rounded-[12px] bg-[#635BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5249C9]"
-                >
-                  Start Learning <ArrowRight className="h-4 w-4" />
-                </Link>
-              </Show>
+              <Link
+                to={isSignedIn ? '/dashboard' : '/signup'}
+                className="inline-flex items-center gap-2 rounded-[12px] bg-[#635BDB] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#5249C9]"
+              >
+                Start Learning <ArrowRight className="h-4 w-4" />
+              </Link>
               <a
                 href="#features"
                 className="inline-flex items-center gap-2 rounded-[12px] border border-[#E5E7EB] bg-white px-6 py-3 text-sm font-semibold text-[#172033] transition-colors hover:bg-[#F8FAFC]"
@@ -350,7 +345,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="features" className="border-t border-[#E5E7EB] bg-white py-16 sm:py-20">
+      <section id="features" className="relative z-10 border-t border-[#E5E7EB] bg-white/60 py-16 backdrop-blur-[1px] sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
             <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#635BDB]">
@@ -368,7 +363,7 @@ export function LandingPage() {
             {CORE_FEATURES.map(({ icon: Icon, title, description }) => (
               <article
                 key={title}
-                className="rounded-[12px] border border-[#E5E7EB] bg-[#F8FAFC] p-5 transition-all hover:-translate-y-0.5 hover:border-[#635BDB]/35 hover:bg-white hover:shadow-card"
+                className="rounded-[12px] border border-[#E5E7EB] bg-[#F8FAFC]/95 p-5 transition-all hover:-translate-y-0.5 hover:border-[#635BDB]/35 hover:bg-white hover:shadow-card"
               >
                 <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-[#EEF0FF] text-[#635BDB]">
                   <Icon className="h-5 w-5" />
@@ -381,7 +376,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="how-it-works" className="border-t border-[#E5E7EB] bg-[#F8FAFC] py-16 sm:py-20">
+      <section id="how-it-works" className="relative z-10 border-t border-[#E5E7EB] bg-[#F8FAFC]/60 py-16 backdrop-blur-[1px] sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-start gap-12 lg:grid-cols-12">
             <div className="lg:col-span-5">
@@ -418,7 +413,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="architecture" className="border-t border-[#E5E7EB] bg-white py-16 sm:py-20">
+      <section id="architecture" className="relative z-10 border-t border-[#E5E7EB] bg-white/60 py-16 backdrop-blur-[1px] sm:py-20">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
           <div className="lg:col-span-6">
             <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#635BDB]">
@@ -496,7 +491,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section id="faq" className="border-t border-[#E5E7EB] bg-[#F8FAFC] py-16">
+      <section id="faq" className="relative z-10 border-t border-[#E5E7EB] bg-[#F8FAFC]/60 py-16 backdrop-blur-[1px]">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
           <div className="text-center">
             <span className="text-xs font-semibold uppercase tracking-[0.08em] text-[#635BDB]">
@@ -524,7 +519,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <footer className="border-t border-[#E5E7EB] bg-white py-10">
+      <footer className="relative z-10 border-t border-[#E5E7EB] bg-white/85 py-10 backdrop-blur-[1px]">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div>
             <BrandLogo />

@@ -48,7 +48,7 @@ export function OnboardingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] px-4 py-8 sm:px-6">
+    <div className="relative z-10 min-h-screen bg-transparent px-4 py-8 sm:px-6">
       <div className="mx-auto flex max-w-2xl items-center justify-between">
         <Link to="/dashboard">
           <BrandLogo />
@@ -58,7 +58,7 @@ export function OnboardingPage() {
         </span>
       </div>
 
-      <div className="mx-auto mt-8 max-w-2xl rounded-[14px] border border-[#E5E7EB] bg-white p-6 shadow-card sm:p-8">
+      <div className="mx-auto mt-8 max-w-2xl rounded-[14px] border border-[#E5E7EB] bg-white/95 p-6 shadow-card backdrop-blur-sm sm:p-8">
         <div className="mb-6 grid grid-cols-3 gap-2">
           {[1, 2, 3].map((n) => (
             <div

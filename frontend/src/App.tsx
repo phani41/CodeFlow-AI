@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useAuth, useUser } from '@clerk/react';
 import { Toast } from './components/ui/Toast';
+import { FloatingDevBackground } from './components/background/FloatingDevBackground';
 import { AppRoutes } from './routes/AppRoutes';
 import { useAppStore } from './store/useAppStore';
 
@@ -30,6 +31,9 @@ function ClerkProfileSync() {
 export function App() {
   return (
     <>
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <FloatingDevBackground />
+      </div>
       <ClerkProfileSync />
       <AppRoutes />
       <Toast />

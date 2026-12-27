@@ -8,7 +8,7 @@ export function AppShell() {
   const collapsed = useAppStore((s) => s.sidebarCollapsed);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#172033]">
+    <div className="relative z-10 min-h-screen bg-transparent text-[#172033]">
       <Sidebar />
       <div
         className={cn(
@@ -17,7 +17,7 @@ export function AppShell() {
         )}
       >
         <Header />
-        <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="relative z-10 mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>
       </div>

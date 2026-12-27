@@ -55,9 +55,205 @@
   animation: authEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes driftLeftToRight {
+  0% {
+    transform: translate3d(-380px, calc(var(--lane-y, 20vh) + 0vh), 0) rotate(-3deg);
+  }
+  33% {
+    transform: translate3d(calc(34vw - 120px), calc(var(--lane-y, 20vh) + 5vh), 0) rotate(2deg);
+  }
+  66% {
+    transform: translate3d(calc(68vw + 120px), calc(var(--lane-y, 20vh) - 4vh), 0) rotate(-2deg);
+  }
+  100% {
+    transform: translate3d(calc(100vw + 380px), calc(var(--lane-y, 20vh) + 0vh), 0) rotate(3deg);
+  }
+}
+
+@keyframes driftRightToLeft {
+  0% {
+    transform: translate3d(calc(100vw + 380px), calc(var(--lane-y, 70vh) + 0vh), 0) rotate(3deg);
+  }
+  33% {
+    transform: translate3d(calc(66vw + 120px), calc(var(--lane-y, 70vh) - 5vh), 0) rotate(-2deg);
+  }
+  66% {
+    transform: translate3d(calc(32vw - 120px), calc(var(--lane-y, 70vh) + 4vh), 0) rotate(2deg);
+  }
+  100% {
+    transform: translate3d(-380px, calc(var(--lane-y, 70vh) + 0vh), 0) rotate(-3deg);
+  }
+}
+
+@keyframes driftTopToBottom {
+  0% {
+    transform: translate3d(calc(var(--lane-x, 72vw) + 0vw), -280px, 0) rotate(-2deg);
+  }
+  33% {
+    transform: translate3d(calc(var(--lane-x, 72vw) + 4vw), calc(34vh - 90px), 0) rotate(3deg);
+  }
+  66% {
+    transform: translate3d(calc(var(--lane-x, 72vw) - 4vw), calc(68vh + 90px), 0) rotate(-3deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--lane-x, 72vw) + 0vw), calc(100vh + 280px), 0) rotate(2deg);
+  }
+}
+
+@keyframes driftBottomToTop {
+  0% {
+    transform: translate3d(calc(var(--lane-x, 22vw) + 0vw), calc(100vh + 280px), 0) rotate(2deg);
+  }
+  33% {
+    transform: translate3d(calc(var(--lane-x, 22vw) - 4vw), calc(66vh + 90px), 0) rotate(-3deg);
+  }
+  66% {
+    transform: translate3d(calc(var(--lane-x, 22vw) + 4vw), calc(32vh - 90px), 0) rotate(3deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--lane-x, 22vw) + 0vw), -280px, 0) rotate(-2deg);
+  }
+}
+
+@keyframes driftDiagTLtoBR {
+  0% {
+    transform: translate3d(calc(-380px + var(--offset-x, 0vw)), calc(-260px + var(--offset-y, 0vh)), 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate3d(calc(50vw + var(--offset-x, 0vw)), calc(52vh + var(--offset-y, 0vh)), 0) rotate(3deg);
+  }
+  100% {
+    transform: translate3d(calc(100vw + 380px + var(--offset-x, 0vw)), calc(100vh + 260px + var(--offset-y, 0vh)), 0) rotate(-2deg);
+  }
+}
+
+@keyframes driftDiagBLtoTR {
+  0% {
+    transform: translate3d(calc(-380px + var(--offset-x, 0vw)), calc(100vh + 260px + var(--offset-y, 0vh)), 0) rotate(4deg);
+  }
+  50% {
+    transform: translate3d(calc(48vw + var(--offset-x, 0vw)), calc(46vh + var(--offset-y, 0vh)), 0) rotate(-3deg);
+  }
+  100% {
+    transform: translate3d(calc(100vw + 380px + var(--offset-x, 0vw)), calc(-260px + var(--offset-y, 0vh)), 0) rotate(3deg);
+  }
+}
+
+@keyframes driftDiagTRtoBL {
+  0% {
+    transform: translate3d(calc(100vw + 380px + var(--offset-x, 0vw)), calc(-260px + var(--offset-y, 0vh)), 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(calc(52vw + var(--offset-x, 0vw)), calc(50vh + var(--offset-y, 0vh)), 0) rotate(4deg);
+  }
+  100% {
+    transform: translate3d(calc(-380px + var(--offset-x, 0vw)), calc(100vh + 260px + var(--offset-y, 0vh)), 0) rotate(-4deg);
+  }
+}
+
+@keyframes driftDiagBRtoTL {
+  0% {
+    transform: translate3d(calc(100vw + 380px + var(--offset-x, 0vw)), calc(100vh + 260px + var(--offset-y, 0vh)), 0) rotate(3deg);
+  }
+  50% {
+    transform: translate3d(calc(48vw + var(--offset-x, 0vw)), calc(48vh + var(--offset-y, 0vh)), 0) rotate(-4deg);
+  }
+  100% {
+    transform: translate3d(calc(-380px + var(--offset-x, 0vw)), calc(-260px + var(--offset-y, 0vh)), 0) rotate(2deg);
+  }
+}
+
+@keyframes svgDashFlow {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes aiNodeGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.38);
+  }
+}
+
+.float-drift-lr {
+  animation: driftLeftToRight var(--float-duration, 38s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-rl {
+  animation: driftRightToLeft var(--float-duration, 40s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-tb {
+  animation: driftTopToBottom var(--float-duration, 36s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-bt {
+  animation: driftBottomToTop var(--float-duration, 34s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-tlbr {
+  animation: driftDiagTLtoBR var(--float-duration, 42s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-bltr {
+  animation: driftDiagBLtoTR var(--float-duration, 40s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-trbl {
+  animation: driftDiagTRtoBL var(--float-duration, 44s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.float-drift-brtl {
+  animation: driftDiagBRtoTL var(--float-duration, 41s) linear var(--float-delay, 0s) infinite;
+  will-change: transform;
+}
+
+.svg-dash-flow {
+  animation: svgDashFlow 2.6s linear infinite;
+}
+
+.ai-node-glow {
+  animation: aiNodeGlow var(--glow-duration, 2.5s) ease-in-out var(--glow-delay, 0s) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.parallax-layer {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-auth-enter {
-    animation: none;
+  .animate-auth-enter,
+  .float-drift-lr,
+  .float-drift-rl,
+  .float-drift-tb,
+  .float-drift-bt,
+  .float-drift-tlbr,
+  .float-drift-bltr,
+  .float-drift-trbl,
+  .float-drift-brtl,
+  .svg-dash-flow,
+  .ai-node-glow {
+    animation: none !important;
+  }
+
+  .parallax-layer {
+    transform: none !important;
+    transition: none !important;
   }
 }
 
