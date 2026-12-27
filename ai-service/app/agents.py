@@ -13,13 +13,16 @@ def _cached_chat_model(api_key: str, model_name: str, base_url: str | None):
     return ChatOpenAI(model=model_name, temperature=0.2, api_key=api_key, base_url=base_url)
 
 def _model():
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
+    key = (os.getenv("OPENAI_API_KEY") or "").strip()
+    base_url = (os.getenv("OPENAI_BASE_URL") or "").strip() or None
+    if not key and not base_url:
         return None
+    resolved_key = key or "ollama"
+    model_name = (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip() or "gpt-4o-mini"
     return _cached_chat_model(
-        key,
-        os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-        os.getenv("OPENAI_BASE_URL") or None,
+        resolved_key,
+        model_name,
+        base_url,
     )
 
 def _context_text(context: list[dict[str, str]]) -> str:
