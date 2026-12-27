@@ -12,7 +12,7 @@ type AiInteractionRow = Database['public']['Tables']['ai_interactions']['Row'];
 export interface TutorMessageDto {
   id: string;
   conversationId: string;
-  role: 'student' | 'user' | 'assistant' | 'system';
+  role: 'student' | 'assistant';
   content: string;
   codeSnippet?: string;
   sources: unknown[];
