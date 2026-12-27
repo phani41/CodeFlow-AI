@@ -12,20 +12,56 @@ import {
   Loader2,
   Lock,
   Mail,
+  RefreshCw,
   User,
 } from 'lucide-react';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { AuthInput } from '../../components/ui/AuthInput';
 import { GoogleAuthButton } from '../../components/ui/GoogleAuthButton';
-import {
-  PhoneCountryInput,
-  normalizeToE164,
-  validatePhoneWithCountry,
-} from '../../components/ui/PhoneCountryInput';
 import { useAppStore } from '../../store/useAppStore';
 import { cn } from '../../utils/cn';
 
 const MIN_PASSWORD_LENGTH = 15;
+const NON_COLLECTED_MISSING_FIELDS = new Set(['phone_number', 'protect_check']);
+
+interface ClerkLikeError {
+  code?: string;
+  message?: string;
+  longMessage?: string;
+  status?: number;
+  errors?: Array<{
+    code?: string;
+    message?: string;
+    longMessage?: string;
+  }>;
+}
+
+export function formatClerkSignupError(error?: ClerkLikeError | null): string | undefined {
+  if (!error) return undefined;
+  const nested = error.errors?.[0];
+  const code = nested?.code || error.code || '';
+  const rawMessage =
+    nested?.longMessage ||
+    nested?.message ||
+    error.longMessage ||
+    error.message;
+
+  if (!rawMessage && !code) return undefined;
+
+  const lower = `${code} ${rawMessage ?? ''}`.toLowerCase();
+  if (
+    code === 'unsupported_country_code' ||
+    code === 'not_allowed_access' ||
+    error.status === 403 ||
+    lower.includes('country code') ||
+    lower.includes('not supported') ||
+    lower.includes('phone')
+  ) {
+    return `${rawMessage || 'This sign-up request was blocked (403).'} CodeFlow AI does not require a phone number during registration. Ensure Phone number is set to Optional/Off in Clerk Dashboard → User & Authentication → Email, Phone, Username.`;
+  }
+
+  return rawMessage;
+}
 
 export function SignupPage() {
   const navigate = useNavigate();
@@ -37,8 +73,6 @@ export function SignupPage() {
   const [lastName, setLastName] = useState('');
   const [username, setUsername] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
-  const [countryCode, setCountryCode] = useState('+91');
-  const [phoneNumber, setPhoneNumber] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [verificationCode, setVerificationCode] = useState('');
@@ -48,15 +82,6 @@ export function SignupPage() {
   if (isLoaded && isSignedIn) {
     return <Navigate to="/dashboard" replace />;
   }
-
-function formatClerkPhoneError(message?: string): string | undefined {
-  if (!message) return undefined;
-  const lower = message.toLowerCase();
-  if (lower.includes('country code') || lower.includes('not supported') || lower.includes('undeliverable')) {
-    return `${message} Enable India (+91) SMS delivery under Clerk Dashboard → User & Authentication → SMS Allowlist (or connect Twilio).`;
-  }
-  return message;
-}
 
   const isBusy = fetchStatus === 'fetching' || ssoPending;
 
@@ -87,24 +112,16 @@ function formatClerkPhoneError(message?: string): string | undefined {
     });
     if (error) {
       setSsoPending(false);
-      setLocalErrors({ global: error.longMessage || error.message });
+      setLocalErrors({ global: formatClerkSignupError(error as ClerkLikeError) });
     }
   };
 
-  const sendNextRequiredVerification = async () => {
+  const sendEmailVerification = async () => {
     if (!signUp) return;
-    if (signUp.unverifiedFields.includes('email_address')) {
-      const { error } = await signUp.verifications.sendEmailCode();
-      if (error) {
-        setLocalErrors({ global: error.longMessage || error.message });
-      }
-      return;
-    }
-    if (signUp.unverifiedFields.includes('phone_number')) {
-      const { error } = await signUp.verifications.sendPhoneCode();
-      if (error) {
-        setLocalErrors({ global: formatClerkPhoneError(error.longMessage || error.message) });
-      }
+    if (!signUp.unverifiedFields.includes('email_address')) return;
+    const { error } = await signUp.verifications.sendEmailCode();
+    if (error) {
+      setLocalErrors({ global: formatClerkSignupError(error as ClerkLikeError) });
     }
   };
 
@@ -120,10 +137,6 @@ function formatClerkPhoneError(message?: string): string | undefined {
     if (!emailAddress.trim() || !emailAddress.includes('@')) {
       nextErrors.emailAddress = 'Enter a valid email address.';
     }
-    const phoneErr = validatePhoneWithCountry(countryCode, phoneNumber);
-    if (phoneErr) {
-      nextErrors.phoneNumber = phoneErr;
-    }
     if (password.length < MIN_PASSWORD_LENGTH) {
       nextErrors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
     }
@@ -133,19 +146,17 @@ function formatClerkPhoneError(message?: string): string | undefined {
       return;
     }
 
-    const formattedPhone = normalizeToE164(countryCode, phoneNumber);
     setLocalErrors({});
     const { error } = await signUp.password({
       emailAddress: emailAddress.trim(),
       password,
       username: username.trim(),
-      phoneNumber: formattedPhone,
       firstName: firstName.trim(),
       lastName: lastName.trim() || undefined,
     });
 
     if (error) {
-      setLocalErrors({ global: formatClerkPhoneError(error.longMessage || error.message) });
+      setLocalErrors({ global: formatClerkSignupError(error as ClerkLikeError) });
       return;
     }
 
@@ -155,36 +166,55 @@ function formatClerkPhoneError(message?: string): string | undefined {
     }
 
     if (signUp.status === 'missing_requirements') {
-      await sendNextRequiredVerification();
+      await sendEmailVerification();
     }
   };
+
+  const missingFields = signUp?.missingFields ?? [];
+  const profileMissingFields = missingFields.filter(
+    (field) => !NON_COLLECTED_MISSING_FIELDS.has(field)
+  );
 
   const handleUpdateMissingAttributes = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signUp) return;
 
-    if (signUp.missingFields.includes('phone_number')) {
-      const phoneErr = validatePhoneWithCountry(countryCode, phoneNumber);
-      if (phoneErr) {
-        setLocalErrors({ phoneNumber: phoneErr });
-        return;
+    const nextErrors: Record<string, string> = {};
+    if (profileMissingFields.includes('username')) {
+      const cleaned = username.trim();
+      if (!cleaned || cleaned.length < 4) {
+        nextErrors.username = 'Username must be at least 4 characters.';
       }
+    }
+    if (profileMissingFields.includes('first_name') && !firstName.trim()) {
+      nextErrors.firstName = 'First name is required.';
+    }
+    if (
+      profileMissingFields.includes('email_address') &&
+      (!emailAddress.trim() || !emailAddress.includes('@'))
+    ) {
+      nextErrors.emailAddress = 'Enter a valid email address.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setLocalErrors(nextErrors);
+      return;
     }
 
     setLocalErrors({});
-    const formattedPhone = signUp.missingFields.includes('phone_number')
-      ? normalizeToE164(countryCode, phoneNumber)
-      : undefined;
-
     const { error } = await signUp.update({
-      username: username.trim() || undefined,
-      phoneNumber: formattedPhone || undefined,
-      firstName: firstName.trim() || undefined,
-      lastName: lastName.trim() || undefined,
+      username: profileMissingFields.includes('username') ? username.trim() : undefined,
+      firstName: profileMissingFields.includes('first_name') ? firstName.trim() : undefined,
+      lastName: profileMissingFields.includes('last_name')
+        ? lastName.trim() || undefined
+        : undefined,
+      emailAddress: profileMissingFields.includes('email_address')
+        ? emailAddress.trim()
+        : undefined,
     });
 
     if (error) {
-      setLocalErrors({ global: formatClerkPhoneError(error.longMessage || error.message) });
+      setLocalErrors({ global: formatClerkSignupError(error as ClerkLikeError) });
       return;
     }
 
@@ -193,10 +223,10 @@ function formatClerkPhoneError(message?: string): string | undefined {
       return;
     }
 
-    await sendNextRequiredVerification();
+    await sendEmailVerification();
   };
 
-  const handleVerifyCode = async (e: React.FormEvent) => {
+  const handleVerifyEmailCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signUp) return;
     if (!verificationCode.trim()) {
@@ -205,24 +235,31 @@ function formatClerkPhoneError(message?: string): string | undefined {
     }
     setLocalErrors({});
 
-    const verifyingEmail = signUp.unverifiedFields.includes('email_address');
-    const res = verifyingEmail
-      ? await signUp.verifications.verifyEmailCode({ code: verificationCode.trim() })
-      : await signUp.verifications.verifyPhoneCode({ code: verificationCode.trim() });
+    const res = await signUp.verifications.verifyEmailCode({
+      code: verificationCode.trim(),
+    });
 
     if (res.error) {
-      setLocalErrors({ code: res.error.longMessage || res.error.message });
+      setLocalErrors({ code: formatClerkSignupError(res.error as ClerkLikeError) });
       return;
     }
 
     setVerificationCode('');
     if (signUp.status === 'complete') {
       await finalizeSignUp();
+    }
+  };
+
+  const handleRetryCompletion = async () => {
+    if (!signUp) return;
+    setLocalErrors({});
+    const { error } = await signUp.update({});
+    if (error) {
+      setLocalErrors({ global: formatClerkSignupError(error as ClerkLikeError) });
       return;
     }
-
-    if (signUp.status === 'missing_requirements' && signUp.unverifiedFields.length > 0) {
-      await sendNextRequiredVerification();
+    if ((signUp.status as string) === 'complete') {
+      await finalizeSignUp();
     }
   };
 
@@ -230,27 +267,29 @@ function formatClerkPhoneError(message?: string): string | undefined {
   const passwordSatisfied = password.length >= MIN_PASSWORD_LENGTH;
 
   const isVerifyingEmail = Boolean(
-    signUp?.status === 'missing_requirements' &&
-      signUp.missingFields.length === 0 &&
-      signUp.unverifiedFields.includes('email_address')
+    signUp?.status === 'missing_requirements' && signUp.unverifiedFields.includes('email_address')
   );
-  const isVerifyingPhone = Boolean(
+  const onlyPhoneRequiredByClerk = Boolean(
     signUp?.status === 'missing_requirements' &&
-      signUp.missingFields.length === 0 &&
-      !signUp.unverifiedFields.includes('email_address') &&
-      signUp.unverifiedFields.includes('phone_number')
+      !isVerifyingEmail &&
+      profileMissingFields.length === 0 &&
+      missingFields.includes('phone_number')
   );
   const needsMissingProfileFields = Boolean(
     signUp?.status === 'missing_requirements' &&
-      signUp.missingFields.length > 0 &&
-      signUp.verifications?.externalAccount?.status === 'verified'
+      !isVerifyingEmail &&
+      (profileMissingFields.length > 0 || onlyPhoneRequiredByClerk)
   );
 
+  const rawFirstError = Array.isArray(errors?.raw)
+    ? (errors.raw[0] as ClerkLikeError | undefined)
+    : undefined;
   const globalError =
     localErrors.global ||
-    errors?.global?.[0]?.longMessage ||
-    errors?.global?.[0]?.message ||
-    errors?.fields?.captcha?.message;
+    formatClerkSignupError(errors?.global?.[0] as ClerkLikeError | undefined) ||
+    formatClerkSignupError(errors?.fields?.phoneNumber as ClerkLikeError | undefined) ||
+    errors?.fields?.captcha?.message ||
+    formatClerkSignupError(rawFirstError);
 
   return (
     <AuthLayout
@@ -258,19 +297,19 @@ function formatClerkPhoneError(message?: string): string | undefined {
       title={
         isVerifyingEmail
           ? 'Verify your email'
-          : isVerifyingPhone
-          ? 'Verify your phone number'
+          : onlyPhoneRequiredByClerk
+          ? 'Finish Clerk phone configuration'
           : needsMissingProfileFields
           ? 'Complete your profile'
           : 'Create your account'
       }
       subtitle={
         isVerifyingEmail
-          ? `We sent a verification code to ${signUp?.emailAddress || emailAddress}.`
-          : isVerifyingPhone
-          ? `We sent an SMS verification code to ${signUp?.phoneNumber || phoneNumber}.`
+          ? `We sent an email verification code to ${signUp?.emailAddress || emailAddress}.`
+          : onlyPhoneRequiredByClerk
+          ? 'Your email and account details are ready. Phone collection has been disabled in CodeFlow AI.'
           : needsMissingProfileFields
-          ? 'Provide the remaining required details for your Clerk account.'
+          ? 'Provide the remaining details for your Clerk account. No phone number is required.'
           : 'Start visualizing execution and mastering code behavior.'
       }
       footerLink={
@@ -296,11 +335,11 @@ function formatClerkPhoneError(message?: string): string | undefined {
           <div className="h-11 animate-pulse rounded-[10px] bg-slate-100" />
           <div className="h-11 animate-pulse rounded-[10px] bg-[#EEF0FF]" />
         </div>
-      ) : isVerifyingEmail || isVerifyingPhone ? (
-        <form onSubmit={handleVerifyCode} className="space-y-4" noValidate>
+      ) : isVerifyingEmail ? (
+        <form onSubmit={handleVerifyEmailCode} className="space-y-4" noValidate>
           <AuthInput
             id="signup-verify-code"
-            label={isVerifyingEmail ? 'Email verification code' : 'SMS verification code'}
+            label="Email verification code"
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -332,7 +371,7 @@ function formatClerkPhoneError(message?: string): string | undefined {
               </>
             ) : (
               <>
-                Verify & Continue <ArrowRight className="h-4 w-4" />
+                Verify Email & Continue <ArrowRight className="h-4 w-4" />
               </>
             )}
           </button>
@@ -341,10 +380,10 @@ function formatClerkPhoneError(message?: string): string | undefined {
             <button
               type="button"
               disabled={isBusy}
-              onClick={sendNextRequiredVerification}
+              onClick={sendEmailVerification}
               className="font-semibold text-[#635BDB] hover:underline"
             >
-              Resend code
+              Resend email code
             </button>
             <button
               type="button"
@@ -359,35 +398,101 @@ function formatClerkPhoneError(message?: string): string | undefined {
             </button>
           </div>
         </form>
+      ) : onlyPhoneRequiredByClerk ? (
+        <div className="space-y-4">
+          <div
+            role="alert"
+            className="space-y-2 rounded-[12px] border border-amber-200 bg-amber-50/90 p-3.5 text-xs text-amber-950"
+          >
+            <div className="flex items-center gap-2 font-semibold text-amber-900">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+              Clerk Dashboard still requires a phone number
+            </div>
+            <p className="leading-relaxed text-amber-900/90">
+              CodeFlow AI removed phone collection and SMS OTP verification from registration, but your Clerk instance still lists <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-[11px]">phone_number</code> as required before activating a session.
+            </p>
+            <p className="leading-relaxed text-amber-900/90">
+              In <strong>Clerk Dashboard → User &amp; Authentication → Email, Phone, Username</strong>, make <strong>Phone number</strong> optional or disabled and turn off <strong>Verify at sign-up</strong>, then retry below.
+            </p>
+          </div>
+
+          {globalError && (
+            <div role="alert" className="flex items-start gap-2 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{globalError}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={handleRetryCompletion}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#635BDB] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#5249C9] disabled:opacity-60"
+          >
+            {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            Check & Complete Sign-up
+          </button>
+
+          <div className="flex justify-end text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                signUp.reset();
+                setLocalErrors({});
+              }}
+              className="font-medium text-[#64748B] hover:text-[#172033]"
+            >
+              Start over
+            </button>
+          </div>
+        </div>
       ) : needsMissingProfileFields ? (
         <form onSubmit={handleUpdateMissingAttributes} className="space-y-4" noValidate>
-          {signUp.missingFields.includes('username') && (
+          {profileMissingFields.includes('first_name') && (
+            <AuthInput
+              id="signup-missing-first-name"
+              label="First name"
+              type="text"
+              value={firstName}
+              onChange={(e) => {
+                setFirstName(e.target.value);
+                setLocalErrors((prev) => ({ ...prev, firstName: undefined }));
+              }}
+              placeholder="Arjun"
+              icon={<User className="h-4 w-4" />}
+              error={localErrors.firstName || errors?.fields?.firstName?.message}
+            />
+          )}
+
+          {profileMissingFields.includes('username') && (
             <AuthInput
               id="signup-missing-username"
               label="Username"
               type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setLocalErrors((prev) => ({ ...prev, username: undefined }));
+              }}
               placeholder="arjun_verma"
               icon={<AtSign className="h-4 w-4" />}
-              error={errors?.fields?.username?.message}
+              error={localErrors.username || errors?.fields?.username?.message}
             />
           )}
 
-          {signUp.missingFields.includes('phone_number') && (
-            <PhoneCountryInput
-              id="signup-missing-phone"
-              countryCode={countryCode}
-              mobileNumber={phoneNumber}
-              onCountryCodeChange={(code) => {
-                setCountryCode(code);
-                setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
+          {profileMissingFields.includes('email_address') && (
+            <AuthInput
+              id="signup-missing-email"
+              label="Email address"
+              type="email"
+              value={emailAddress}
+              onChange={(e) => {
+                setEmailAddress(e.target.value);
+                setLocalErrors((prev) => ({ ...prev, emailAddress: undefined }));
               }}
-              onMobileNumberChange={(val) => {
-                setPhoneNumber(val);
-                setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
-              }}
-              error={localErrors.phoneNumber || formatClerkPhoneError(errors?.fields?.phoneNumber?.message)}
+              placeholder="you@university.edu"
+              icon={<Mail className="h-4 w-4" />}
+              error={localErrors.emailAddress || errors?.fields?.emailAddress?.message}
             />
           )}
 
@@ -406,6 +511,19 @@ function formatClerkPhoneError(message?: string): string | undefined {
             {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Continue <ArrowRight className="h-4 w-4" />
           </button>
+
+          <div className="flex justify-end text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                signUp.reset();
+                setLocalErrors({});
+              }}
+              className="font-medium text-[#64748B] hover:text-[#172033]"
+            >
+              Start over
+            </button>
+          </div>
         </form>
       ) : (
         <div className="space-y-3">
@@ -453,37 +571,20 @@ function formatClerkPhoneError(message?: string): string | undefined {
               />
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              <AuthInput
-                id="signup-username"
-                label="Username"
-                type="text"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                  setLocalErrors((prev) => ({ ...prev, username: undefined }));
-                }}
-                placeholder="arjun_verma"
-                icon={<AtSign className="h-4 w-4" />}
-                error={localErrors.username || errors?.fields?.username?.message}
-              />
-
-              <PhoneCountryInput
-                id="signup-phone"
-                countryCode={countryCode}
-                mobileNumber={phoneNumber}
-                onCountryCodeChange={(code) => {
-                  setCountryCode(code);
-                  setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
-                }}
-                onMobileNumberChange={(val) => {
-                  setPhoneNumber(val);
-                  setLocalErrors((prev) => ({ ...prev, phoneNumber: undefined, global: undefined }));
-                }}
-                error={localErrors.phoneNumber || formatClerkPhoneError(errors?.fields?.phoneNumber?.message)}
-              />
-            </div>
+            <AuthInput
+              id="signup-username"
+              label="Username"
+              type="text"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setLocalErrors((prev) => ({ ...prev, username: undefined }));
+              }}
+              placeholder="arjun_verma"
+              icon={<AtSign className="h-4 w-4" />}
+              error={localErrors.username || errors?.fields?.username?.message}
+            />
 
             <AuthInput
               id="signup-email"
