@@ -26,7 +26,7 @@ export function normalizeBackendTrace(
   finalOutput = '',
   errorMessage?: string | null
 ): TraceStep[] {
-  const codeLines = code.split('\n');
+  const codeLines = typeof code === 'string' ? code.split('\n') : [];
   const events = (Array.isArray(rawSteps) ? rawSteps : []).filter(
     (item): item is TraceEventDto => Boolean(item && typeof item === 'object')
   );

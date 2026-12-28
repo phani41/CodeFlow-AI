@@ -19,8 +19,7 @@ import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
 import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { PREDICTION_PROMPTS } from '../../data/starterTemplates';
-import { tutorApi } from '../../services/apiService';
-import { runJavaScriptInBrowser } from '../../services/browserExecution';
+import { codingApi, tutorApi } from '../../services/apiService';
 import { useAppStore } from '../../store/useAppStore';
 import type { PredictionPrompt, PredictionRecord } from '../../types/domain';
 import { formatRelativeDate } from '../../utils/format';
@@ -76,7 +75,14 @@ export function PredictPage() {
     setAiError(null);
 
     try {
-      const execRes = await runJavaScriptInBrowser({ code });
+      const execRes = await codingApi.executeCode({
+        code,
+        input: [],
+        includeTrace: true,
+        title: challenge.title,
+        kind: 'Prediction',
+        language: 'JavaScript',
+      });
       const actualOutput = execRes.output;
       const correct = execRes.ok && userPrediction.trim() === actualOutput.trim();
 
@@ -96,7 +102,7 @@ export function PredictPage() {
       setResult(evaluated);
       notify(
         evaluated.correct
-          ? 'Prediction matched browser sandbox output!'
+          ? 'Prediction matched runtime output!'
           : 'Prediction did not match — review the actual execution output.',
         evaluated.correct ? 'success' : 'info'
       );

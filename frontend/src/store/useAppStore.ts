@@ -103,6 +103,7 @@ interface AppState {
   playgroundTitle: string;
   playgroundFilename: string;
   playgroundInput: string;
+  playgroundLanguage: string;
   workspaces: WorkspaceProject[];
   runtimeRegistry: RuntimeRegistryStatus | null;
   loading: Partial<Record<StoreResourceKey, boolean>>;
@@ -156,7 +157,13 @@ interface AppState {
     defaultInput?: string;
   }) => Promise<SavedSnippet>;
   deleteSavedSnippet: (id: string) => Promise<void>;
-  setPlaygroundDraft: (code: string, title?: string, filename?: string, inputText?: string) => void;
+  setPlaygroundDraft: (
+    code: string,
+    title?: string,
+    filename?: string,
+    inputText?: string,
+    language?: string
+  ) => void;
 
   fetchPredictions: () => Promise<void>;
   submitPrediction: (input: {
@@ -215,6 +222,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   playgroundTitle: 'Untitled',
   playgroundFilename: 'main.txt',
   playgroundInput: '',
+  playgroundLanguage: 'JavaScript',
   workspaces: [],
   runtimeRegistry: null,
   loading: {},
@@ -652,12 +660,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ snippets: state.snippets.filter((s) => s.id !== id) }));
   },
 
-  setPlaygroundDraft: (code, title, filename, inputText) =>
+  setPlaygroundDraft: (code, title, filename, inputText, language) =>
     set((state) => ({
       playgroundDraft: code,
       playgroundTitle: title ?? state.playgroundTitle,
       playgroundFilename: filename ?? state.playgroundFilename,
       playgroundInput: inputText ?? state.playgroundInput,
+      playgroundLanguage: language ?? state.playgroundLanguage,
     })),
 
   fetchPredictions: async () => {

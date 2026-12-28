@@ -1,6 +1,17 @@
 export type ExperienceLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 
-export type LanguageOption = 'JavaScript' | 'Python' | 'TypeScript';
+export type LanguageOption =
+  | 'JavaScript'
+  | 'TypeScript'
+  | 'Python'
+  | 'Java'
+  | 'C'
+  | 'C++'
+  | 'Go'
+  | 'HTML'
+  | 'CSS'
+  | 'SQL'
+  | string;
 
 export interface UserProfile {
   id: string;
@@ -56,7 +67,6 @@ export type PackageManagerId =
   | 'go';
 
 export type LanguageExecutionMode =
-  | 'browser-sandbox'
   | 'browser-preview'
   | 'external-provider'
   | 'editor-only';
@@ -170,6 +180,7 @@ export interface WorkspaceExecutionResult {
     | 'unavailable'
     | 'preview_ready'
     | 'editor_only';
+  statusDescription?: string;
   unavailableReason?: string;
   providerId?: string;
   languageId: string;
@@ -178,8 +189,12 @@ export interface WorkspaceExecutionResult {
   framework?: string | null;
   stdout: string;
   stderr: string;
+  compileOutput?: string;
+  runtimeError?: string;
   exitCode: number | null;
   durationMs: number;
+  executionTimeSec?: number | null;
+  memoryKb?: number | null;
   commandSummary?: string;
   sessionId?: string;
 }
@@ -235,8 +250,13 @@ export interface BackendExecutionTrace {
 
 export interface ExecuteCodeResponse {
   ok: boolean;
+  status?: WorkspaceExecutionResult['status'];
   output: string;
   error?: string;
+  compileOutput?: string;
+  runtimeError?: string;
+  executionTimeSec?: number | null;
+  memoryKb?: number | null;
   trace: TraceEventDto[];
   truncated: boolean;
   sessionId: string;
@@ -527,7 +547,10 @@ export interface ProgressSummary {
 
 export interface AiTaskResponse {
   mode?: 'llm' | 'local_retrieval' | string;
+  language?: string;
   explanation?: string;
+  generated_code?: string;
+  code?: string;
   confidence?: number;
   evidence?: string[];
   sources?: Array<string | { source?: string; topic?: string }>;

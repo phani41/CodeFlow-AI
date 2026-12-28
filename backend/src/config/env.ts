@@ -10,10 +10,16 @@ const envSchema = z.object({
   AI_SERVICE_URL: z.string().url().default('http://127.0.0.1:8000'),
   AI_SERVICE_SECRET: z.string().default(''),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(150_000),
-  EXECUTION_PROVIDER: z.enum(['none', 'external-http']).default('none'),
+  EXECUTION_PROVIDER: z.enum(['auto', 'none', 'judge0', 'external-http']).default('auto'),
+  JUDGE0_API_URL: z.string().url().optional().or(z.literal('')).default(''),
+  JUDGE0_API_KEY: z.string().optional().default(''),
+  JUDGE0_API_HOST: z.string().optional().default(''),
+  JUDGE0_AUTH_HEADER: z.string().optional().default('X-Auth-Token'),
   EXECUTION_PROVIDER_URL: z.string().url().optional().or(z.literal('')).default(''),
   EXECUTION_PROVIDER_API_KEY: z.string().optional().default(''),
-  EXECUTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(3000),
+  EXECUTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(20_000).default(5000),
+  EXECUTION_MEMORY_LIMIT_KB: z.coerce.number().int().min(16_384).max(512_000).default(131_072),
+  EXECUTION_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(30),
   WORKSPACE_SECRET_KEY: z.string().optional().default(''),
   SUPABASE_URL: z.string().url().optional().or(z.literal('')),
   SUPABASE_ANON_KEY: z.string().optional().default(''),
@@ -51,6 +57,9 @@ export function validateStartupConfig(): {
   }
   if (!clerkServerConfigured()) {
     warnings.push('CLERK_SECRET_KEY is required to verify Clerk session JWTs on protected API routes.');
+  }
+  if (env.EXECUTION_PROVIDER === 'judge0' && !env.JUDGE0_API_URL && !env.EXECUTION_PROVIDER_URL) {
+    warnings.push('EXECUTION_PROVIDER=judge0 requires JUDGE0_API_URL (e.g. https://judge0-ce.p.rapidapi.com or https://ce.judge0.com).');
   }
   if (env.EXECUTION_PROVIDER === 'external-http' && !env.EXECUTION_PROVIDER_URL) {
     warnings.push('EXECUTION_PROVIDER=external-http requires EXECUTION_PROVIDER_URL.');

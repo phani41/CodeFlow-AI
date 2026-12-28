@@ -9,7 +9,6 @@ import { ExecutionControls } from '../../components/editor/ExecutionControls';
 import { VariableInspector } from '../../components/editor/VariableInspector';
 import { BUG_REPLAY_TEMPLATES } from '../../data/starterTemplates';
 import { codingApi, tutorApi } from '../../services/apiService';
-import { runJavaScriptInBrowser } from '../../services/browserExecution';
 import { useAppStore } from '../../store/useAppStore';
 import type { BugReplayTemplate, TraceStep } from '../../types/domain';
 import { computeChangedLines } from '../../utils/format';
@@ -87,36 +86,21 @@ export function BugReplayPage() {
     setStepIndex(0);
     try {
       const [buggyRes, fixedRes] = await Promise.all([
-        runJavaScriptInBrowser({ code: incorrectCode }),
-        runJavaScriptInBrowser({ code: correctedCode }),
-      ]);
-
-      await Promise.allSettled([
-        codingApi.createSession({
+        codingApi.executeCode({
+          code: incorrectCode,
+          input: [],
+          includeTrace: true,
           title: `${scenario.title} (Buggy)`,
           kind: 'Bug Replay',
           language: 'JavaScript',
-          code: incorrectCode,
-          input: [],
-          output: buggyRes.output || null,
-          errorMessage: buggyRes.error ?? null,
-          executionStatus: buggyRes.ok ? 'Completed' : 'Runtime Error',
-          durationMs: buggyRes.durationMs,
-          steps: buggyRes.trace as unknown as Array<Record<string, unknown>>,
-          truncated: buggyRes.truncated,
         }),
-        codingApi.createSession({
+        codingApi.executeCode({
+          code: correctedCode,
+          input: [],
+          includeTrace: true,
           title: `${scenario.title} (Fixed)`,
           kind: 'Bug Replay',
           language: 'JavaScript',
-          code: correctedCode,
-          input: [],
-          output: fixedRes.output || null,
-          errorMessage: fixedRes.error ?? null,
-          executionStatus: fixedRes.ok ? 'Completed' : 'Runtime Error',
-          durationMs: fixedRes.durationMs,
-          steps: fixedRes.trace as unknown as Array<Record<string, unknown>>,
-          truncated: fixedRes.truncated,
         }),
       ]);
 
@@ -138,6 +122,7 @@ export function BugReplayPage() {
       try {
         const aiRes = await tutorApi.invokeAi('bug-replay', {
           code: incorrectCode,
+          language: 'JavaScript',
           error: buggyRes.error ?? `Buggy output: ${buggyRes.output} vs Corrected output: ${fixedRes.output}`,
           question: 'Explain why the buggy code diverges from the corrected version.',
           trace: buggyRes.trace.slice(0, 60),
@@ -160,7 +145,7 @@ export function BugReplayPage() {
       void fetchProgress();
       notify('Executed buggy and fixed traces for synchronized replay.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Bug replay browser execution failed.';
+      const msg = err instanceof Error ? err.message : 'Bug replay execution failed.';
       setRunError(msg);
       notify(msg, 'error');
     } finally {
@@ -173,7 +158,7 @@ export function BugReplayPage() {
       <PageHeader
         eyebrow="Error & Fix Execution Replay"
         title="Bug Replay"
-        description="Execute incorrect and fixed programs inside the isolated browser sandbox, then step through synchronized traces side-by-side."
+        description="Execute incorrect and fixed programs via the server execution provider, then step through synchronized traces side-by-side."
         action={
           <Button onClick={() => void handleRunReplay()} disabled={running}>
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}

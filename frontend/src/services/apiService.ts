@@ -87,6 +87,8 @@ export const codingApi = {
   executeCode: (input: {
     code: string;
     input?: unknown[];
+    stdin?: string;
+    includeTrace?: boolean;
     title?: string;
     kind?: SessionHistoryItem['kind'];
     language?: LanguageOption;
@@ -94,6 +96,8 @@ export const codingApi = {
     jsonRequest<ExecuteCodeResponse>('/api/execute', 'POST', {
       code: input.code,
       input: input.input ?? [],
+      ...(input.stdin !== undefined ? { stdin: input.stdin } : {}),
+      ...(input.includeTrace !== undefined ? { includeTrace: input.includeTrace } : {}),
       title: input.title ?? 'Playground run',
       kind: input.kind ?? 'Playground',
       language: input.language ?? 'JavaScript',
@@ -348,15 +352,19 @@ export const tutorApi = {
     task:
       | 'tutor'
       | 'explain'
+      | 'explain-code'
       | 'explain-selection'
       | 'code-analysis'
       | 'concepts'
       | 'find-bugs'
+      | 'debug'
+      | 'optimize'
       | 'suggest-improvements'
       | 'error-explain'
       | 'performance'
       | 'trace-explanation'
       | 'misconceptions'
+      | 'generate-code'
       | 'tests'
       | 'compare'
       | 'bug-replay'

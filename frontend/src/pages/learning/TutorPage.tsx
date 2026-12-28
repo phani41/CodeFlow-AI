@@ -12,11 +12,34 @@ import { useAppStore } from '../../store/useAppStore';
 import { formatRelativeDate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
+const TUTOR_LANGUAGES = [
+  'JavaScript',
+  'TypeScript',
+  'Python',
+  'Java',
+  'C',
+  'C++',
+  'Go',
+  'SQL',
+  'HTML',
+  'CSS',
+  'Rust',
+  'C#',
+  'PHP',
+  'Ruby',
+  'Kotlin',
+  'Swift',
+  'Dart',
+  'Bash',
+];
+
 export function TutorPage() {
   const conversations = useAppStore((s) => s.conversations);
   const loadingConvs = useAppStore((s) => Boolean(s.loading.conversations));
   const convError = useAppStore((s) => s.errors.conversations);
   const playgroundDraft = useAppStore((s) => s.playgroundDraft);
+  const playgroundLanguage = useAppStore((s) => s.playgroundLanguage);
+  const profileLanguage = useAppStore((s) => s.profile.preferredLanguage);
   const fetchConversations = useAppStore((s) => s.fetchConversations);
   const fetchConversationDetail = useAppStore((s) => s.fetchConversationDetail);
   const createConversation = useAppStore((s) => s.createConversation);
@@ -27,6 +50,9 @@ export function TutorPage() {
 
   const [activeId, setActiveId] = useState<string>('');
   const [attachedCode, setAttachedCode] = useState('');
+  const [language, setLanguage] = useState<string>(
+    playgroundLanguage || profileLanguage || 'Python'
+  );
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -60,7 +86,10 @@ export function TutorPage() {
   const handleNewConversation = async () => {
     setSendError(null);
     try {
-      const created = await createConversation('New tutoring thread', playgroundDraft);
+      const created = await createConversation(
+        `${language} tutoring thread`,
+        playgroundDraft
+      );
       setActiveId(created.id);
       setAttachedCode(created.attachedCode || playgroundDraft);
       notify('Started a new AI Tutor thread.', 'info');
@@ -110,6 +139,7 @@ export function TutorPage() {
 
       await tutorApi.invokeAi('tutor', {
         conversationId: targetId,
+        language,
         question,
         code: attachedCode || activeConv?.attachedCode || playgroundDraft,
       });
@@ -130,7 +160,7 @@ export function TutorPage() {
       <PageHeader
         eyebrow="Conversational AI Learning"
         title="AI Tutor"
-        description="Ask step-by-step questions grounded in your attached code, saved to Supabase, and powered by the LangGraph tutor agent."
+        description="Ask step-by-step questions across Python, Java, C, C++, Go, SQL, TypeScript, JavaScript, HTML, CSS, and more."
         action={
           <Button onClick={() => void handleNewConversation()}>
             <Plus className="h-4 w-4" /> New Conversation
@@ -234,7 +264,8 @@ export function TutorPage() {
               type="button"
               onClick={() => {
                 setAttachedCode(playgroundDraft);
-                notify('Attached code from Playground draft.');
+                if (playgroundLanguage) setLanguage(playgroundLanguage);
+                notify('Attached code & language from Playground.');
               }}
               className="text-[11px] font-semibold text-[#635BDB] hover:underline"
             >
@@ -242,11 +273,30 @@ export function TutorPage() {
             </button>
           </div>
 
+          <div>
+            <label htmlFor="tutor-language-select" className="block text-[11px] font-semibold text-[#64748B]">
+              Programming Language
+            </label>
+            <select
+              id="tutor-language-select"
+              aria-label="Programming Language"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="mt-1 h-9 w-full rounded-[8px] border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#172033]"
+            >
+              {TUTOR_LANGUAGES.map((lang) => (
+                <option key={lang} value={lang}>
+                  {lang}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <textarea
-            rows={11}
+            rows={10}
             value={attachedCode}
             onChange={(e) => setAttachedCode(e.target.value)}
-            placeholder="Paste JavaScript code you want the AI Tutor to analyze alongside your messages…"
+            placeholder={`Paste ${language} code you want the AI Tutor to analyze alongside your messages…`}
             className="w-full rounded-[10px] border border-[#1F2937] bg-[#111827] p-3 font-mono text-xs text-slate-200 outline-none focus:border-[#635BDB]"
           />
 

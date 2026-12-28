@@ -53,9 +53,11 @@ export const executeCodeSchema = z
   .object({
     code: z.string().min(1).max(50_000),
     input: z.array(z.unknown()).max(100).default([]),
+    stdin: z.string().max(50_000).optional(),
+    includeTrace: z.boolean().optional(),
     title: z.string().trim().min(1).max(140).default('Run session'),
     kind: sessionKindSchema.default('Playground'),
-    language: languageSchema.default('JavaScript'),
+    language: universalLanguageSchema.default('JavaScript'),
   })
   .strict();
 

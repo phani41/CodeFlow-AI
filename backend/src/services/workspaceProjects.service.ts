@@ -134,7 +134,7 @@ export async function getRuntimeRegistryStatus() {
   const provider = getExecutionProvider();
   const status = await provider.getStatus();
   const languages = LANGUAGE_RUNTIMES.map((lang) => {
-    if (lang.executionMode === 'browser-sandbox' || lang.executionMode === 'browser-preview') {
+    if (lang.executionMode === 'browser-preview') {
       return { ...lang, available: true, unavailableReason: null };
     }
     if (lang.executionMode === 'editor-only') {
@@ -164,7 +164,7 @@ export async function getRuntimeRegistryStatus() {
     providerName: status.providerName,
     providerReason: status.reason,
     browserLanguages: languages
-      .filter((l) => l.executionMode === 'browser-sandbox' || l.executionMode === 'browser-preview')
+      .filter((l) => l.executionMode === 'browser-preview')
       .map((l) => l.id),
     supportedExternalLanguages: status.supportedLanguages,
     languages,
@@ -698,10 +698,7 @@ export async function executeWorkspaceProject(
   });
 
   let sessionId: string | undefined;
-  if (
-    execOutput.executionAvailable &&
-    (execOutput.executionMode === 'external-provider' || execOutput.executionMode === 'browser-sandbox')
-  ) {
+  if (execOutput.executionAvailable && execOutput.executionMode === 'external-provider') {
     const entryPath = input.entryFile || detail.entryFile;
     const entryContent = fileMap.get(entryPath)?.content ?? '';
     const nowIso = new Date().toISOString();
@@ -719,7 +716,7 @@ export async function executeWorkspaceProject(
         code: entryContent || `// ${entryPath}`,
         input: input.stdin ? ([input.stdin] as unknown as NonNullable<Json>) : ([] as unknown as NonNullable<Json>),
         output: execOutput.stdout || null,
-        error_message: execOutput.stderr || null,
+        error_message: execOutput.compileOutput || execOutput.runtimeError || execOutput.stderr || null,
         exit_code: execOutput.exitCode,
         execution_status: execOutput.ok ? 'Completed' : 'Runtime Error',
         duration_ms: execOutput.durationMs,
@@ -727,9 +724,16 @@ export async function executeWorkspaceProject(
         completed_at: nowIso,
         metadata: {
           runId: execOutput.runId,
+          providerId: execOutput.providerId ?? null,
+          providerStatus: execOutput.status,
+          statusDescription: execOutput.statusDescription ?? null,
           languageId: execOutput.languageId,
           runtimeVersion: execOutput.runtimeVersion,
           entryFile: entryPath,
+          compileOutput: execOutput.compileOutput || null,
+          runtimeError: execOutput.runtimeError || null,
+          executionTimeSec: execOutput.executionTimeSec ?? null,
+          memoryKb: execOutput.memoryKb ?? null,
           commandSummary: execOutput.commandSummary ?? null,
         } as unknown as NonNullable<Json>,
       })

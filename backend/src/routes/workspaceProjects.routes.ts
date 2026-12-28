@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getAuthContext } from '../middleware/clerkAuth.js';
+import { createExecutionRateLimiter } from '../middleware/rateLimiters.js';
 import {
   createWorkspaceFileSchema,
   createWorkspaceProjectSchema,
@@ -30,6 +31,7 @@ import { getRouteParam, parseUuidParam, wrapRoute } from '../utils/http.js';
 
 export function createWorkspaceProjectsRouter(): Router {
   const router = Router();
+  const executionLimiter = createExecutionRateLimiter();
 
   router.get(
     '/runtimes',
@@ -156,6 +158,7 @@ export function createWorkspaceProjectsRouter(): Router {
 
   router.post(
     '/workspaces/:id/execute',
+    executionLimiter,
     wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = executeWorkspaceSchema.parse(req.body);

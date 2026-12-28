@@ -3,7 +3,10 @@ from typing import Any, TypedDict
 class AgentOutput(TypedDict, total=False):
     mode: str
     model_used: str
+    language: str
     explanation: str
+    generated_code: str
+    code: str
     confidence: float
     evidence: list[str]
     sources: list[dict[str, str]]

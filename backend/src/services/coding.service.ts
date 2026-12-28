@@ -280,12 +280,24 @@ export async function executeAndPersistCode(
   input: {
     code: string;
     input: unknown[];
+    stdin?: string;
+    includeTrace?: boolean;
     title: string;
     kind: 'Playground' | 'Prediction' | 'Bug Replay' | 'Simulator' | 'Visualizer';
-    language: 'JavaScript' | 'Python' | 'TypeScript';
+    language: string;
   }
 ) {
-  const result = await executeJavaScript(input.code, input.input, input.language);
+  const runtime = resolveLanguageRuntime(input.language);
+  const displayLanguage = runtime?.displayName ?? input.language;
+  const result = await executeJavaScript(
+    input.code,
+    input.input,
+    runtime?.id ?? input.language,
+    {
+      stdin: input.stdin,
+      includeTrace: input.includeTrace,
+    }
+  );
   const supabase = getSupabaseClient();
 
   const { data: rpcData, error: rpcErr } = await supabase.rpc('rpc_record_execution_bundle', {
@@ -293,9 +305,9 @@ export async function executeAndPersistCode(
     p_clerk_user_id: clerkUserId,
     p_title: input.title,
     p_kind: input.kind,
-    p_language: input.language,
+    p_language: displayLanguage,
     p_code: input.code,
-    p_input: input.input as Json,
+    p_input: (input.stdin ? [input.stdin] : input.input) as Json,
     p_output: result.output,
     p_error_message: (result.error ?? null) as unknown as string,
     p_execution_status: result.ok ? 'Completed' : 'Runtime Error',
@@ -309,8 +321,13 @@ export async function executeAndPersistCode(
   const bundle = rpcData as { session: SessionRow; trace: TraceRow };
   return {
     ok: result.ok,
+    status: result.status ?? (result.ok ? 'completed' : 'runtime_error'),
     output: result.output,
     error: result.error,
+    compileOutput: result.compileOutput ?? '',
+    runtimeError: result.runtimeError ?? '',
+    executionTimeSec: result.executionTimeSec ?? null,
+    memoryKb: result.memoryKb ?? null,
     trace: result.trace as TraceEvent[],
     truncated: result.truncated,
     sessionId: bundle.session.id,

@@ -8,6 +8,7 @@ import {
 } from '../config/runtimes.js';
 import type { ExecutionResult } from '../types.js';
 import { redactSecretValues } from '../utils/secretBox.js';
+import { Judge0ExecutionProvider } from './judge0Provider.js';
 
 const MAX_STREAM_BYTES = 512_000;
 
@@ -30,6 +31,7 @@ export interface ProviderCodeExecutionRequest {
   languageId: string;
   code: string;
   input?: unknown[];
+  stdin?: string;
   timeoutMs?: number;
 }
 
@@ -61,6 +63,7 @@ export interface WorkspaceExecutionOutput {
     | 'unavailable'
     | 'preview_ready'
     | 'editor_only';
+  statusDescription?: string;
   unavailableReason?: string;
   providerId?: string;
   languageId: string;
@@ -69,8 +72,12 @@ export interface WorkspaceExecutionOutput {
   framework?: string | null;
   stdout: string;
   stderr: string;
+  compileOutput: string;
+  runtimeError: string;
   exitCode: number | null;
   durationMs: number;
+  executionTimeSec?: number | null;
+  memoryKb?: number | null;
   commandSummary?: string;
 }
 
@@ -121,7 +128,7 @@ export function validateWorkspaceFiles(files: WorkspaceFileEntry[]): WorkspaceFi
   }));
 }
 
-function buildStaticModeResponse(
+export function buildStaticModeResponse(
   request: ProviderWorkspaceExecutionRequest,
   runId: string,
   startedAt: number,
@@ -143,6 +150,8 @@ function buildStaticModeResponse(
       framework: request.framework ?? null,
       stdout: '',
       stderr: `Unsupported language runtime: ${request.languageId}`,
+      compileOutput: '',
+      runtimeError: '',
       exitCode: null,
       durationMs: Date.now() - startedAt,
     };
@@ -168,6 +177,8 @@ function buildStaticModeResponse(
       framework: request.framework ?? null,
       stdout: '',
       stderr: '',
+      compileOutput: '',
+      runtimeError: '',
       exitCode: 0,
       durationMs: Date.now() - startedAt,
     };
@@ -180,6 +191,7 @@ function buildStaticModeResponse(
       executionAvailable: true,
       executionMode: 'browser-preview',
       status: 'preview_ready',
+      statusDescription: 'Preview Ready',
       providerId: 'browser-preview',
       languageId: runtime.id,
       languageName: runtime.displayName,
@@ -187,6 +199,8 @@ function buildStaticModeResponse(
       framework: request.framework ?? null,
       stdout: `${runtime.displayName} files are ready for sandboxed Web Preview rendering.`,
       stderr: '',
+      compileOutput: '',
+      runtimeError: '',
       exitCode: 0,
       durationMs: Date.now() - startedAt,
     };
@@ -212,6 +226,8 @@ function buildStaticModeResponse(
         framework: fw.id,
         stdout: '',
         stderr: `Missing framework configuration file "${fw.configFile}" required by ${fw.name}.`,
+        compileOutput: '',
+        runtimeError: '',
         exitCode: null,
         durationMs: Date.now() - startedAt,
       };
@@ -222,13 +238,13 @@ function buildStaticModeResponse(
 }
 
 /**
- * Default execution provider when no external execution runner is configured.
+ * Default execution provider when no Judge0 / external runner URL is configured.
  * Guarantees arbitrary user code is never executed directly on the Express host
- * and returns honest, explicit unavailability for languages without a configured runner.
+ * and returns honest, explicit unavailability for unconfigured runtimes.
  */
 export class UnavailableExecutionProvider implements ExecutionProvider {
   readonly id = 'none';
-  readonly displayName = 'No External Execution Provider';
+  readonly displayName = 'No Execution Provider Configured';
 
   async getStatus(): Promise<ExecutionProviderStatus> {
     return {
@@ -238,7 +254,7 @@ export class UnavailableExecutionProvider implements ExecutionProvider {
       providerName: this.displayName,
       supportedLanguages: [],
       reason:
-        'No external execution provider is configured. JavaScript, HTML, and CSS run safely in your browser sandbox.',
+        'No backend execution provider (such as Judge0 CE) is configured. HTML and CSS use browser preview; configure JUDGE0_API_URL to execute code runtimes.',
     };
   }
 
@@ -251,11 +267,11 @@ export class UnavailableExecutionProvider implements ExecutionProvider {
     const label = runtime?.displayName ?? request.languageId;
     return {
       ok: false,
+      status: 'unavailable',
       output: '',
-      error:
-        runtime?.executionMode === 'browser-sandbox'
-          ? 'Server-side JavaScript execution is disabled without an external execution provider. Run JavaScript inside the browser sandbox.'
-          : `${label} execution is currently unavailable because no external execution provider is configured.`,
+      error: `${label} execution is currently unavailable because no Judge0 / external execution provider is configured.`,
+      compileOutput: '',
+      runtimeError: '',
       trace: [],
       truncated: false,
     };
@@ -276,15 +292,8 @@ export class UnavailableExecutionProvider implements ExecutionProvider {
         : runtime.defaultVersion;
     const fw = resolveFrameworkConfig(request.framework);
 
-    const unavailableReason =
-      runtime.executionMode === 'browser-sandbox'
-        ? 'JavaScript executes inside the isolated browser sandbox in the Playground UI. No external server execution provider is configured.'
-        : `${runtime.displayName} execution is currently unavailable because no external execution provider is configured.`;
-
-    const stderr =
-      runtime.executionMode === 'browser-sandbox'
-        ? 'Server-side JavaScript execution is disabled; use the browser Playground runner or configure an external execution provider.'
-        : `Execution for ${runtime.displayName} is currently unavailable. Configure an external execution provider (EXECUTION_PROVIDER=external-http) to run ${runtime.displayName} code.`;
+    const unavailableReason = `${runtime.displayName} execution is currently unavailable because no Judge0 / external execution provider is configured.`;
+    const stderr = `Execution for ${runtime.displayName} is currently unavailable. Configure JUDGE0_API_URL (and JUDGE0_API_KEY if required) on the backend to enable ${runtime.displayName} execution.`;
 
     return {
       ok: false,
@@ -292,6 +301,7 @@ export class UnavailableExecutionProvider implements ExecutionProvider {
       executionAvailable: false,
       executionMode: runtime.executionMode,
       status: 'unavailable',
+      statusDescription: 'Runtime Unavailable',
       unavailableReason,
       providerId: this.id,
       languageId: runtime.id,
@@ -300,6 +310,8 @@ export class UnavailableExecutionProvider implements ExecutionProvider {
       framework: fw?.id ?? request.framework ?? null,
       stdout: '',
       stderr,
+      compileOutput: '',
+      runtimeError: '',
       exitCode: null,
       durationMs: Date.now() - startedAt,
     };
@@ -335,7 +347,7 @@ export class UnavailableExecutionProvider implements ExecutionProvider {
       version: request.version,
       stdout: '',
       stderr:
-        'External execution provider is not configured. Dependency metadata was saved to your project manifest without remote package installation.',
+        'No external execution provider is configured. Dependency metadata was saved to your project manifest without remote package installation.',
       exitCode: null,
       durationMs: Date.now() - startedAt,
       unavailableReason: 'No external execution provider configured for dependency installation.',
@@ -349,8 +361,7 @@ interface ActiveExternalRun {
 }
 
 /**
- * Extensible HTTP execution provider adapter for future external multi-language runners
- * (supporting Python, Java, C, C++, Go, Rust, etc. off the Express host).
+ * Generic external HTTP execution provider adapter for custom sandbox runners.
  */
 export class HttpExecutionProvider implements ExecutionProvider {
   readonly id = 'external-http';
@@ -450,8 +461,11 @@ export class HttpExecutionProvider implements ExecutionProvider {
     if (!this.baseUrl) {
       return {
         ok: false,
+        status: 'unavailable',
         output: '',
         error: 'EXECUTION_PROVIDER_URL is not configured.',
+        compileOutput: '',
+        runtimeError: '',
         trace: [],
         truncated: false,
       };
@@ -465,6 +479,7 @@ export class HttpExecutionProvider implements ExecutionProvider {
           languageId: request.languageId,
           code: request.code,
           input: request.input ?? [],
+          stdin: request.stdin ?? '',
           timeoutMs: request.timeoutMs ?? this.timeoutMs,
         }),
         signal: AbortSignal.timeout((request.timeoutMs ?? this.timeoutMs) + 1500),
@@ -478,8 +493,11 @@ export class HttpExecutionProvider implements ExecutionProvider {
       if (!response.ok || !body) {
         return {
           ok: false,
+          status: 'unavailable',
           output: '',
           error: body?.error || body?.detail || `External execution provider failed (${response.status}).`,
+          compileOutput: '',
+          runtimeError: '',
           trace: [],
           truncated: false,
         };
@@ -487,19 +505,27 @@ export class HttpExecutionProvider implements ExecutionProvider {
 
       return {
         ok: Boolean(body.ok),
+        status: body.status ?? (body.ok ? 'completed' : 'runtime_error'),
         output: String(body.output ?? ''),
         ...(body.error ? { error: String(body.error) } : {}),
+        compileOutput: String(body.compileOutput ?? ''),
+        runtimeError: String(body.runtimeError ?? ''),
+        executionTimeSec: body.executionTimeSec ?? null,
+        memoryKb: body.memoryKb ?? null,
         trace: Array.isArray(body.trace) ? body.trace : [],
         truncated: Boolean(body.truncated),
       };
     } catch (error) {
       return {
         ok: false,
+        status: 'unavailable',
         output: '',
         error:
           error instanceof Error
             ? `External execution provider request failed: ${error.message}`
             : 'External execution provider request failed.',
+        compileOutput: '',
+        runtimeError: '',
         trace: [],
         truncated: false,
       };
@@ -537,6 +563,8 @@ export class HttpExecutionProvider implements ExecutionProvider {
         framework: fw?.id ?? request.framework ?? null,
         stdout: '',
         stderr: 'External execution provider URL is missing.',
+        compileOutput: '',
+        runtimeError: '',
         exitCode: null,
         durationMs: Date.now() - startedAt,
       };
@@ -557,6 +585,8 @@ export class HttpExecutionProvider implements ExecutionProvider {
         framework: fw?.id ?? null,
         stdout: '',
         stderr: 'Workspace has no executable files. Create an entry file first.',
+        compileOutput: '',
+        runtimeError: 'Workspace has no executable files. Create an entry file first.',
         exitCode: 1,
         durationMs: Date.now() - startedAt,
       };
@@ -610,6 +640,8 @@ export class HttpExecutionProvider implements ExecutionProvider {
           framework: fw?.id ?? null,
           stdout: '',
           stderr: redactSecretValues(String(message), secrets),
+          compileOutput: '',
+          runtimeError: '',
           exitCode: null,
           durationMs: Date.now() - startedAt,
         };
@@ -617,6 +649,8 @@ export class HttpExecutionProvider implements ExecutionProvider {
 
       const cleanOut = redactSecretValues(String(body.stdout ?? '').slice(0, MAX_STREAM_BYTES), secrets);
       const cleanErr = redactSecretValues(String(body.stderr ?? '').slice(0, MAX_STREAM_BYTES), secrets);
+      const cleanCompile = redactSecretValues(String(body.compileOutput ?? '').slice(0, MAX_STREAM_BYTES), secrets);
+      const cleanRuntime = redactSecretValues(String(body.runtimeError ?? '').slice(0, MAX_STREAM_BYTES), secrets);
 
       return {
         ok: Boolean(body.ok),
@@ -624,6 +658,7 @@ export class HttpExecutionProvider implements ExecutionProvider {
         executionAvailable: body.executionAvailable ?? true,
         executionMode: runtime.executionMode,
         status: body.status ?? (body.ok ? 'completed' : 'runtime_error'),
+        statusDescription: body.statusDescription,
         ...(body.unavailableReason
           ? { unavailableReason: redactSecretValues(String(body.unavailableReason), secrets) }
           : {}),
@@ -634,8 +669,12 @@ export class HttpExecutionProvider implements ExecutionProvider {
         framework: fw?.id ?? null,
         stdout: cleanOut,
         stderr: cleanErr,
+        compileOutput: cleanCompile,
+        runtimeError: cleanRuntime,
         exitCode: body.exitCode ?? (body.ok ? 0 : 1),
         durationMs: typeof body.durationMs === 'number' ? body.durationMs : Date.now() - startedAt,
+        executionTimeSec: body.executionTimeSec ?? null,
+        memoryKb: body.memoryKb ?? null,
         ...(body.commandSummary ? { commandSummary: body.commandSummary } : {}),
       };
     } catch (error) {
@@ -663,6 +702,8 @@ export class HttpExecutionProvider implements ExecutionProvider {
               error instanceof Error ? error.message : 'External execution provider unreachable.',
               secrets
             ),
+        compileOutput: '',
+        runtimeError: isAbort ? `External execution exceeded ${runtime.timeoutMs}ms time limit.` : '',
         exitCode: null,
         durationMs: Date.now() - startedAt,
       };
@@ -784,7 +825,28 @@ export function setExecutionProviderForTests(provider: ExecutionProvider | null)
 export function getExecutionProvider(): ExecutionProvider {
   if (customProviderOverride) return customProviderOverride;
 
-  if (env.EXECUTION_PROVIDER === 'external-http' && env.EXECUTION_PROVIDER_URL) {
+  const mode = env.EXECUTION_PROVIDER;
+  const judge0Url = env.JUDGE0_API_URL || (mode === 'judge0' ? env.EXECUTION_PROVIDER_URL : '');
+
+  if (mode === 'none') {
+    return new UnavailableExecutionProvider();
+  }
+
+  if (mode === 'judge0' || (mode === 'auto' && judge0Url)) {
+    if (!judge0Url) {
+      return new UnavailableExecutionProvider();
+    }
+    return new Judge0ExecutionProvider({
+      baseUrl: judge0Url,
+      apiKey: env.JUDGE0_API_KEY,
+      apiHost: env.JUDGE0_API_HOST,
+      authHeader: env.JUDGE0_AUTH_HEADER,
+      timeoutMs: env.EXECUTION_TIMEOUT_MS,
+      memoryLimitKb: env.EXECUTION_MEMORY_LIMIT_KB,
+    });
+  }
+
+  if ((mode === 'external-http' || mode === 'auto') && env.EXECUTION_PROVIDER_URL) {
     return new HttpExecutionProvider({
       baseUrl: env.EXECUTION_PROVIDER_URL,
       apiKey: env.EXECUTION_PROVIDER_API_KEY,

@@ -16,8 +16,7 @@ import { LoadingSkeleton } from '../../components/ui/LoadingSkeleton';
 import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { TEST_SUITE_TEMPLATES } from '../../data/starterTemplates';
-import { tutorApi } from '../../services/apiService';
-import { runJavaScriptInBrowser } from '../../services/browserExecution';
+import { codingApi, tutorApi } from '../../services/apiService';
 import { useAppStore } from '../../store/useAppStore';
 import type { GeneratedTestCase, TestSuiteTemplate } from '../../types/domain';
 import { formatRelativeDate } from '../../utils/format';
@@ -146,10 +145,13 @@ export function TestGeneratorPage() {
           continue;
         }
 
-        const execRes = await runJavaScriptInBrowser({
+        const execRes = await codingApi.executeCode({
           code,
           input: parsedInput,
-          instrumentTrace: false,
+          includeTrace: false,
+          title: `${preset.title} (${tc.label})`,
+          kind: 'Playground',
+          language: 'JavaScript',
         });
 
         const actual = execRes.ok ? execRes.output : `Error: ${execRes.error || 'failed'}`;
@@ -179,7 +181,7 @@ export function TestGeneratorPage() {
         code,
         cases: updatedCases,
       });
-      notify('Executed test suite in browser sandbox and saved run to Supabase.');
+      notify('Executed test suite via Express execution API and saved run to Supabase.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Test suite execution failed.';
       setActionError(msg);
@@ -198,7 +200,7 @@ export function TestGeneratorPage() {
       <PageHeader
         eyebrow="AI Test Synthesis"
         title="Test Generator"
-        description="Generate normal, boundary, edge, and invalid test cases via the AI service and execute them inside the isolated browser sandbox."
+        description="Generate normal, boundary, edge, and invalid test cases via the AI service and execute them against the backend runtime."
         action={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void handleGenerate()} disabled={generating || running}>

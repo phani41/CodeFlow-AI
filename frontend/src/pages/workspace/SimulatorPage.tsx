@@ -7,7 +7,6 @@ import { ApiErrorBanner } from '../../components/ui/ApiErrorBanner';
 import { CodeEditor } from '../../components/editor/CodeEditor';
 import { WHAT_IF_TEMPLATES } from '../../data/starterTemplates';
 import { codingApi, tutorApi } from '../../services/apiService';
-import { runJavaScriptInBrowser } from '../../services/browserExecution';
 import { useAppStore } from '../../store/useAppStore';
 import type { WhatIfTemplate } from '../../types/domain';
 import { computeChangedLines } from '../../utils/format';
@@ -56,36 +55,21 @@ export function SimulatorPage() {
     setRunError(null);
     try {
       const [origRes, modRes] = await Promise.all([
-        runJavaScriptInBrowser({ code: originalCode }),
-        runJavaScriptInBrowser({ code: modifiedCode }),
-      ]);
-
-      await Promise.allSettled([
-        codingApi.createSession({
+        codingApi.executeCode({
+          code: originalCode,
+          input: [],
+          includeTrace: true,
           title: `${scenario.title} (Original)`,
           kind: 'Simulator',
           language: 'JavaScript',
-          code: originalCode,
-          input: [],
-          output: origRes.output || null,
-          errorMessage: origRes.error ?? null,
-          executionStatus: origRes.ok ? 'Completed' : 'Runtime Error',
-          durationMs: origRes.durationMs,
-          steps: origRes.trace as unknown as Array<Record<string, unknown>>,
-          truncated: origRes.truncated,
         }),
-        codingApi.createSession({
+        codingApi.executeCode({
+          code: modifiedCode,
+          input: [],
+          includeTrace: true,
           title: `${scenario.title} (Modified)`,
           kind: 'Simulator',
           language: 'JavaScript',
-          code: modifiedCode,
-          input: [],
-          output: modRes.output || null,
-          errorMessage: modRes.error ?? null,
-          executionStatus: modRes.ok ? 'Completed' : 'Runtime Error',
-          durationMs: modRes.durationMs,
-          steps: modRes.trace as unknown as Array<Record<string, unknown>>,
-          truncated: modRes.truncated,
         }),
       ]);
 
@@ -120,6 +104,7 @@ export function SimulatorPage() {
       try {
         const aiRes = await tutorApi.invokeAi('compare', {
           code: modifiedCode,
+          language: 'JavaScript',
           topic: scenario.title,
           question: `Compare original output (${origRes.output}) vs modified output (${modRes.output}). Changed lines: ${diff.added.join(', ')}`,
           trace: modRes.trace.slice(0, 60),
@@ -143,9 +128,9 @@ export function SimulatorPage() {
       });
 
       void fetchProgress();
-      notify('Executed original and modified programs in browser sandbox.');
+      notify('Executed original and modified programs via execution provider.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Side-by-side browser execution failed.';
+      const msg = err instanceof Error ? err.message : 'Side-by-side execution failed.';
       setRunError(msg);
       notify(msg, 'error');
     } finally {
@@ -158,7 +143,7 @@ export function SimulatorPage() {
       <PageHeader
         eyebrow="What-If Code Experimentation"
         title="What-If Simulator"
-        description="Edit a single condition, loop boundary, or step increment, then execute both programs side-by-side to observe real output and variable deltas."
+        description="Edit a single condition, loop boundary, or step increment, then execute both programs via the server runtime to observe real output and variable deltas."
         action={
           <Button onClick={() => void handleRunComparison()} disabled={running}>
             {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}

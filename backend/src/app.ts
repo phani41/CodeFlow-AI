@@ -26,6 +26,9 @@ export function createApp(options: CreateAppOptions = {}) {
   const authMiddleware = options.authMiddleware ?? requireClerkAuth;
 
   app.disable('x-powered-by');
+  if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
   app.use(helmet());
   app.use(
     cors({
@@ -102,10 +105,12 @@ export function createApp(options: CreateAppOptions = {}) {
       ...(dbCheck ? { dbConnected: dbCheck.ok, ...(dbCheck.error ? { dbError: dbCheck.error } : {}) } : {}),
       ...(aiHealth ? aiHealth : {}),
       execution: {
-        browserSandbox: true,
-        browserPreview: true,
-        externalProvider: executionStatus.providerId,
-        externalProviderAvailable: executionStatus.available,
+        provider: executionStatus.providerId,
+        providerName: executionStatus.providerName,
+        providerConfigured: executionStatus.configured,
+        providerAvailable: executionStatus.available,
+        supportedLanguages: executionStatus.supportedLanguages,
+        browserPreview: ['html', 'css', 'markdown'],
       },
     });
   });
@@ -129,7 +134,7 @@ export function createApp(options: CreateAppOptions = {}) {
         '/api/sessions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/sessions/{id}': { get: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
         '/api/execute/instrument': { post: { security: [{ bearerAuth: [] }], summary: 'AST-instrument JavaScript for safe browser-sandbox trace capture (no server execution)' } },
-        '/api/execute': { post: { security: [{ bearerAuth: [] }], summary: 'Execute code via configured external execution provider (503 when none configured)' } },
+        '/api/execute': { post: { security: [{ bearerAuth: [] }], summary: 'Execute multi-language code via configured external execution provider (Judge0 CE / HTTP)' } },
         '/api/traces': { get: { security: [{ bearerAuth: [] }] } },
         '/api/traces/{id}': { get: { security: [{ bearerAuth: [] }] } },
         '/api/snippets': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },

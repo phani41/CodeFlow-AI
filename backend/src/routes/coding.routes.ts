@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getAuthContext } from '../middleware/clerkAuth.js';
+import { createExecutionRateLimiter } from '../middleware/rateLimiters.js';
 import { cursorPaginationSchema } from '../schemas/learning.schema.js';
 import {
   createSessionSchema,
@@ -30,6 +31,7 @@ import { parseUuidParam, wrapRoute } from '../utils/http.js';
 
 export function createCodingRouter(): Router {
   const router = Router();
+  const executionLimiter = createExecutionRateLimiter();
 
   router.get(
     '/sessions',
@@ -80,6 +82,7 @@ export function createCodingRouter(): Router {
 
   router.post(
     '/execute',
+    executionLimiter,
     wrapRoute(async (req, res) => {
       const { profileId, clerkUserId } = getAuthContext(req);
       const body = executeCodeSchema.parse(req.body);

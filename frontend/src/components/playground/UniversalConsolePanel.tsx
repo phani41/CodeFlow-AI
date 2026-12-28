@@ -1,10 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  AlertOctagon,
   AlertTriangle,
   CheckCircle2,
   Clock,
+  Cpu,
   Globe,
   History,
+  Loader2,
   Square,
   Terminal as TerminalIcon,
   Trash2,
@@ -21,7 +24,14 @@ import { formatRelativeDate } from '../../utils/format';
 import { buildWebPreviewDocument } from '../../utils/webPreview';
 import { cn } from '../../utils/cn';
 
-type ConsoleTab = 'terminal' | 'output' | 'errors' | 'input' | 'history' | 'preview';
+type ConsoleTab =
+  | 'terminal'
+  | 'output'
+  | 'compile_errors'
+  | 'runtime_errors'
+  | 'input'
+  | 'history'
+  | 'preview';
 
 interface PreviewLogEntry {
   level: 'log' | 'info' | 'warn' | 'error';
@@ -67,7 +77,7 @@ export function UniversalConsolePanel({
   activeFramework,
   providerAvailable,
 }: UniversalConsolePanelProps) {
-  const [tab, setTab] = useState<ConsoleTab>('terminal');
+  const [tab, setTab] = useState<ConsoleTab>('output');
   const [previewLogs, setPreviewLogs] = useState<PreviewLogEntry[]>([]);
   const previewId = useId();
   const termContainerRef = useRef<HTMLDivElement>(null);
@@ -76,13 +86,28 @@ export function UniversalConsolePanel({
   const writtenCountRef = useRef(0);
   const [xtermReady, setXtermReady] = useState(false);
 
+  const compileErrorText = executionResult?.compileOutput?.trim() ?? '';
+  const runtimeErrorText =
+    executionResult?.runtimeError?.trim() ||
+    (!compileErrorText && !executionResult?.ok ? executionResult?.stderr?.trim() ?? '' : '');
+
   useEffect(() => {
-    if (executionResult?.stderr && !executionResult.ok) {
-      setTab(executionResult.executionMode === 'browser-preview' ? 'preview' : 'errors');
-    } else if (executionResult?.executionMode === 'browser-preview') {
+    if (!executionResult) return;
+    if (executionResult.executionMode === 'browser-preview') {
       setTab('preview');
+    } else if (executionResult.status === 'compile_error' || compileErrorText) {
+      setTab('compile_errors');
+    } else if (
+      executionResult.status === 'runtime_error' ||
+      executionResult.status === 'timed_out' ||
+      runtimeErrorText ||
+      executionResult.status === 'unavailable'
+    ) {
+      setTab(executionResult.status === 'unavailable' ? 'output' : 'runtime_errors');
+    } else {
+      setTab('output');
     }
-  }, [executionResult]);
+  }, [executionResult, compileErrorText, runtimeErrorText]);
 
   useEffect(() => {
     setPreviewLogs([]);
@@ -198,13 +223,29 @@ export function UniversalConsolePanel({
     [activeFiles, activeFilePath, activeLanguageId, previewId]
   );
 
+  const formattedTime = useMemo(() => {
+    if (!executionResult) return null;
+    if (typeof executionResult.executionTimeSec === 'number') {
+      return `${executionResult.executionTimeSec}s`;
+    }
+    if (typeof executionResult.durationMs === 'number' && executionResult.durationMs > 0) {
+      return `${executionResult.durationMs}ms`;
+    }
+    return null;
+  }, [executionResult]);
+
+  const formattedMemory = useMemo(() => {
+    if (!executionResult || typeof executionResult.memoryKb !== 'number') return null;
+    if (executionResult.memoryKb >= 1024) {
+      return `${executionResult.memoryKb} KB (${(executionResult.memoryKb / 1024).toFixed(1)} MB)`;
+    }
+    return `${executionResult.memoryKb} KB`;
+  }, [executionResult]);
+
   const statusBadge = useMemo(() => {
     if (running) {
       return {
-        text:
-          activeRuntime?.executionMode === 'browser-sandbox'
-            ? 'Running in browser sandbox…'
-            : 'Running via execution provider…',
+        text: `Executing ${activeRuntime?.displayName ?? ''} via server runtime…`.trim(),
         cls: 'text-[#8B7CF6]',
       };
     }
@@ -213,9 +254,19 @@ export function UniversalConsolePanel({
     }
     switch (executionResult.status) {
       case 'completed':
-        return { text: `Completed (${executionResult.durationMs}ms)`, cls: 'text-[#16A37A]' };
+        return {
+          text: executionResult.statusDescription || 'Accepted · Completed',
+          cls: 'text-[#16A37A]',
+        };
+      case 'compile_error':
+        return { text: 'Compilation Error', cls: 'text-amber-300' };
+      case 'runtime_error':
+        return {
+          text: executionResult.statusDescription || 'Runtime Error',
+          cls: 'text-rose-400',
+        };
       case 'preview_ready':
-        return { text: 'Sandbox Preview Ready', cls: 'text-[#16A37A]' };
+        return { text: 'Browser Preview Ready', cls: 'text-[#16A37A]' };
       case 'editor_only':
         return { text: 'Editor Validation Only', cls: 'text-slate-300' };
       case 'unavailable':
@@ -223,14 +274,14 @@ export function UniversalConsolePanel({
       case 'stopped':
         return { text: 'Stopped by User', cls: 'text-amber-400' };
       case 'timed_out':
-        return { text: `Timed Out (${executionResult.durationMs}ms)`, cls: 'text-rose-400' };
+        return { text: 'Time Limit Exceeded', cls: 'text-rose-400' };
       default:
         return {
-          text: `Failed · Exit ${executionResult.exitCode ?? 1} (${executionResult.durationMs}ms)`,
+          text: `Failed · Exit ${executionResult.exitCode ?? 1}`,
           cls: 'text-rose-400',
         };
     }
-  }, [executionResult, running, activeRuntime?.executionMode]);
+  }, [executionResult, running, activeRuntime?.displayName]);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#111827] text-slate-200">
@@ -238,19 +289,27 @@ export function UniversalConsolePanel({
         <div className="flex flex-wrap items-center gap-1">
           {(
             [
-              { id: 'terminal', label: 'Terminal', icon: TerminalIcon },
               { id: 'output', label: 'Output', icon: CheckCircle2 },
               {
-                id: 'errors',
-                label: executionResult?.stderr ? 'Errors (1)' : 'Errors',
+                id: 'compile_errors',
+                label: compileErrorText ? 'Compilation Errors (1)' : 'Compilation Errors',
                 icon: AlertTriangle,
               },
+              {
+                id: 'runtime_errors',
+                label: runtimeErrorText ? 'Runtime Errors (1)' : 'Runtime Errors',
+                icon: AlertOctagon,
+              },
               { id: 'input', label: 'Input (stdin)', icon: TerminalIcon },
-              { id: 'history', label: 'Execution History', icon: History },
+              { id: 'terminal', label: 'Terminal Log', icon: TerminalIcon },
+              { id: 'history', label: 'History', icon: History },
               { id: 'preview', label: 'Web Preview', icon: Globe },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
+            const hasAlert =
+              (item.id === 'compile_errors' && Boolean(compileErrorText)) ||
+              (item.id === 'runtime_errors' && Boolean(runtimeErrorText));
             return (
               <button
                 key={item.id}
@@ -260,6 +319,8 @@ export function UniversalConsolePanel({
                   'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
                   tab === item.id
                     ? 'bg-[#635BDB] text-white'
+                    : hasAlert
+                    ? 'text-rose-300 hover:bg-slate-800'
                     : 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                 )}
               >
@@ -270,14 +331,30 @@ export function UniversalConsolePanel({
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-[11px]">
+        <div className="flex flex-wrap items-center gap-3 text-[11px]">
+          {formattedTime && (
+            <span className="inline-flex items-center gap-1 rounded bg-slate-800/90 px-2 py-0.5 font-mono text-slate-300">
+              <Clock className="h-3 w-3 text-[#8B7CF6]" />
+              {formattedTime}
+            </span>
+          )}
+          {formattedMemory && (
+            <span className="inline-flex items-center gap-1 rounded bg-slate-800/90 px-2 py-0.5 font-mono text-slate-300">
+              <Cpu className="h-3 w-3 text-emerald-400" />
+              {formattedMemory}
+            </span>
+          )}
           {executionResult?.exitCode !== undefined && executionResult?.exitCode !== null && (
             <span className="font-mono text-slate-400">
               exit <strong className="text-slate-200">{executionResult.exitCode}</strong>
             </span>
           )}
-          <span className={cn('inline-flex items-center gap-1 font-medium', statusBadge.cls)}>
-            <Clock className="h-3 w-3" />
+          <span
+            role="status"
+            aria-live="polite"
+            className={cn('inline-flex items-center gap-1.5 font-medium', statusBadge.cls)}
+          >
+            {running ? <Loader2 className="h-3 w-3 animate-spin" /> : <Clock className="h-3 w-3" />}
             {statusBadge.text}
           </span>
           {running && (
@@ -310,7 +387,7 @@ export function UniversalConsolePanel({
               {terminalLines.length === 0 ? (
                 <p className="text-slate-500">
                   Terminal ready. Run code to execute in {activeRuntime?.displayName ?? 'the configured runtime'}{' '}
-                  ({activeRuntime?.executionMode ?? 'browser-sandbox'}).
+                  ({activeRuntime?.executionMode ?? 'external-provider'}).
                 </p>
               ) : (
                 terminalLines.map((line, i) => (
@@ -324,44 +401,63 @@ export function UniversalConsolePanel({
         </div>
 
         {tab === 'output' && (
-          <div>
-            {executionResult?.stdout ? (
+          <div role="region" aria-label="Program Output">
+            {running && (
+              <div className="mb-2 flex items-center gap-2 rounded-[8px] border border-[#635BDB]/40 bg-[#635BDB]/10 px-3 py-2 font-sans text-xs text-slate-200">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8B7CF6]" />
+                <span>Executing {activeRuntime?.displayName ?? 'code'} via Express execution API…</span>
+              </div>
+            )}
+            {executionResult?.unavailableReason ? (
+              <div className="rounded-[8px] border border-amber-500/30 bg-amber-950/30 p-3 font-sans text-xs text-amber-200">
+                <strong>Execution Unavailable:</strong> {executionResult.unavailableReason}
+              </div>
+            ) : executionResult?.stdout ? (
               <pre className="whitespace-pre-wrap break-words text-emerald-300">
                 {executionResult.stdout}
               </pre>
-            ) : executionResult?.unavailableReason ? (
-              <div className="rounded-[8px] border border-amber-500/30 bg-amber-950/30 p-3 text-amber-200">
-                {executionResult.unavailableReason}
-              </div>
             ) : (
               <p className="text-slate-500">No standard output recorded yet.</p>
             )}
           </div>
         )}
 
-        {tab === 'errors' && (
-          <div>
-            {executionResult?.stderr ? (
-              <pre className="whitespace-pre-wrap break-words rounded-[8px] border border-rose-500/30 bg-rose-950/40 p-3 text-rose-300">
-                {executionResult.stderr}
+        {tab === 'compile_errors' && (
+          <div role="region" aria-label="Compilation Errors">
+            {compileErrorText ? (
+              <pre className="whitespace-pre-wrap break-words rounded-[8px] border border-amber-500/40 bg-amber-950/30 p-3 text-amber-200">
+                {compileErrorText}
               </pre>
             ) : (
-              <p className="text-slate-500">No compiler or runtime stderr reported.</p>
+              <p className="text-slate-500">No compilation errors reported.</p>
+            )}
+          </div>
+        )}
+
+        {tab === 'runtime_errors' && (
+          <div role="region" aria-label="Runtime Errors">
+            {runtimeErrorText ? (
+              <pre className="whitespace-pre-wrap break-words rounded-[8px] border border-rose-500/40 bg-rose-950/40 p-3 text-rose-300">
+                {runtimeErrorText}
+              </pre>
+            ) : (
+              <p className="text-slate-500">No runtime errors or timeouts reported.</p>
             )}
           </div>
         )}
 
         {tab === 'input' && (
           <div className="space-y-2">
-            <label className="block font-sans text-xs text-slate-300">
-              Standard input (<code className="text-slate-100">stdin</code> / JavaScript{' '}
-              <code className="text-slate-100">input</code> array):
+            <label htmlFor="playground-stdin-input" className="block font-sans text-xs text-slate-300">
+              Standard input (<code className="text-slate-100">stdin</code> passed to program execution):
             </label>
             <textarea
+              id="playground-stdin-input"
+              aria-label="Standard input (stdin)"
               rows={4}
               value={stdinValue}
               onChange={(e) => onStdinChange(e.target.value)}
-              placeholder='Enter stdin lines (or a JSON array such as [42, "hello"] for JavaScript input)…'
+              placeholder="Enter program standard input lines (stdin)…"
               className="w-full rounded-[8px] border border-slate-700 bg-slate-900 p-2.5 font-mono text-xs text-slate-100 outline-none focus:border-[#635BDB]"
             />
           </div>

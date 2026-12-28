@@ -5,6 +5,7 @@ import {
   BookmarkPlus,
   Check,
   Code2,
+  FileCode2,
   Loader2,
   PanelBottom,
   PanelLeft,
@@ -30,8 +31,11 @@ import {
   PlaygroundAiPanel,
   type PlaygroundAiTask,
 } from '../../components/playground/PlaygroundAiPanel';
-import { codingApi, tutorApi, workspaceApi } from '../../services/apiService';
-import { runJavaScriptInBrowser } from '../../services/browserExecution';
+import {
+  getLanguageStarter,
+  matchesAnyLanguageStarter,
+} from '../../data/languageStarters';
+import { tutorApi, workspaceApi } from '../../services/apiService';
 import { useAppStore } from '../../store/useAppStore';
 import type {
   AiTaskResponse,
@@ -45,27 +49,27 @@ import type {
 import { cn } from '../../utils/cn';
 
 const FALLBACK_LANGUAGES: LanguageRuntimeConfig[] = [
-  { id: 'javascript', displayName: 'JavaScript', monacoLanguage: 'javascript', fileExtensions: ['.js'], defaultEntryFile: 'main.js', supportedVersions: ['ES2024 (Browser Sandbox)'], defaultVersion: 'ES2024 (Browser Sandbox)', executionMode: 'browser-sandbox', compiled: false, executeCommand: 'browser-sandbox main.js', entryPointRule: '', packageManagers: ['npm', 'pnpm', 'yarn'], stdinSupported: true, timeoutMs: 5000, memoryMb: 128, cpus: '0.5', pidsLimit: 64, supportsAstTrace: true, available: true },
-  { id: 'typescript', displayName: 'TypeScript', monacoLanguage: 'typescript', fileExtensions: ['.ts'], defaultEntryFile: 'main.ts', supportedVersions: ['5.7', '5.5'], defaultVersion: '5.7', executionMode: 'external-provider', compiled: true, executeCommand: 'node main.js', entryPointRule: '', packageManagers: ['npm', 'pnpm', 'yarn'], stdinSupported: true, timeoutMs: 8000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'python', displayName: 'Python', monacoLanguage: 'python', fileExtensions: ['.py'], defaultEntryFile: 'main.py', supportedVersions: ['3.12', '3.11', '3.10'], defaultVersion: '3.12', executionMode: 'external-provider', compiled: false, executeCommand: 'python3 main.py', entryPointRule: '', packageManagers: ['pip', 'poetry'], stdinSupported: true, timeoutMs: 6000, memoryMb: 192, cpus: '0.5', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'java', displayName: 'Java', monacoLanguage: 'java', fileExtensions: ['.java'], defaultEntryFile: 'Main.java', supportedVersions: ['21', '17'], defaultVersion: '21', executionMode: 'external-provider', compiled: true, executeCommand: 'java Main', entryPointRule: '', packageManagers: ['maven', 'gradle'], stdinSupported: true, timeoutMs: 10000, memoryMb: 384, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'c', displayName: 'C', monacoLanguage: 'c', fileExtensions: ['.c'], defaultEntryFile: 'main.c', supportedVersions: ['gcc-14', 'gcc-13'], defaultVersion: 'gcc-14', executionMode: 'external-provider', compiled: true, executeCommand: '/tmp/app.out', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 8000, memoryMb: 192, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'cpp', displayName: 'C++', monacoLanguage: 'cpp', fileExtensions: ['.cpp'], defaultEntryFile: 'main.cpp', supportedVersions: ['g++-14 (C++20)', 'g++-13 (C++17)'], defaultVersion: 'g++-14 (C++20)', executionMode: 'external-provider', compiled: true, executeCommand: '/tmp/app.out', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 8000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'csharp', displayName: 'C#', monacoLanguage: 'csharp', fileExtensions: ['.cs'], defaultEntryFile: 'Program.cs', supportedVersions: ['8.0', '9.0'], defaultVersion: '8.0', executionMode: 'external-provider', compiled: true, executeCommand: 'dotnet run', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 12000, memoryMb: 512, cpus: '1.0', pidsLimit: 96, supportsAstTrace: false, available: false },
-  { id: 'go', displayName: 'Go', monacoLanguage: 'go', fileExtensions: ['.go'], defaultEntryFile: 'main.go', supportedVersions: ['1.23', '1.22'], defaultVersion: '1.23', executionMode: 'external-provider', compiled: true, executeCommand: '/tmp/app.out', entryPointRule: '', packageManagers: ['go'], stdinSupported: true, timeoutMs: 8000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'rust', displayName: 'Rust', monacoLanguage: 'rust', fileExtensions: ['.rs'], defaultEntryFile: 'main.rs', supportedVersions: ['1.82', '1.80'], defaultVersion: '1.82', executionMode: 'external-provider', compiled: true, executeCommand: '/tmp/app.out', entryPointRule: '', packageManagers: ['cargo'], stdinSupported: true, timeoutMs: 12000, memoryMb: 512, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'php', displayName: 'PHP', monacoLanguage: 'php', fileExtensions: ['.php'], defaultEntryFile: 'index.php', supportedVersions: ['8.3', '8.2'], defaultVersion: '8.3', executionMode: 'external-provider', compiled: false, executeCommand: 'php index.php', entryPointRule: '', packageManagers: ['composer'], stdinSupported: true, timeoutMs: 6000, memoryMb: 128, cpus: '0.5', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'ruby', displayName: 'Ruby', monacoLanguage: 'ruby', fileExtensions: ['.rb'], defaultEntryFile: 'main.rb', supportedVersions: ['3.3', '3.2'], defaultVersion: '3.3', executionMode: 'external-provider', compiled: false, executeCommand: 'ruby main.rb', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 6000, memoryMb: 128, cpus: '0.5', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'kotlin', displayName: 'Kotlin', monacoLanguage: 'kotlin', fileExtensions: ['.kt'], defaultEntryFile: 'Main.kt', supportedVersions: ['2.0', '1.9'], defaultVersion: '2.0', executionMode: 'external-provider', compiled: true, executeCommand: 'java -jar /tmp/app.jar', entryPointRule: '', packageManagers: ['gradle', 'maven'], stdinSupported: true, timeoutMs: 12000, memoryMb: 512, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'swift', displayName: 'Swift', monacoLanguage: 'swift', fileExtensions: ['.swift'], defaultEntryFile: 'main.swift', supportedVersions: ['6.0', '5.10'], defaultVersion: '6.0', executionMode: 'external-provider', compiled: true, executeCommand: '/tmp/app.out', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 12000, memoryMb: 384, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'dart', displayName: 'Dart', monacoLanguage: 'dart', fileExtensions: ['.dart'], defaultEntryFile: 'main.dart', supportedVersions: ['3.5', '3.4'], defaultVersion: '3.5', executionMode: 'external-provider', compiled: false, executeCommand: 'dart run main.dart', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 10000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
-  { id: 'sql', displayName: 'SQL', monacoLanguage: 'sql', fileExtensions: ['.sql'], defaultEntryFile: 'query.sql', supportedVersions: ['SQLite 3'], defaultVersion: 'SQLite 3', executionMode: 'external-provider', compiled: false, executeCommand: 'sqlite3 :memory:', entryPointRule: '', packageManagers: [], stdinSupported: false, timeoutMs: 5000, memoryMb: 128, cpus: '0.5', pidsLimit: 32, supportsAstTrace: false, available: false },
+  { id: 'javascript', displayName: 'JavaScript', monacoLanguage: 'javascript', fileExtensions: ['.js'], defaultEntryFile: 'main.js', supportedVersions: ['Node.js 22.08.0', 'Node.js 20.17.0'], defaultVersion: 'Node.js 22.08.0', executionMode: 'external-provider', compiled: false, executeCommand: 'node main.js', entryPointRule: '', packageManagers: ['npm', 'pnpm', 'yarn'], stdinSupported: true, timeoutMs: 5000, memoryMb: 128, cpus: '0.5', pidsLimit: 64, supportsAstTrace: true, available: false },
+  { id: 'typescript', displayName: 'TypeScript', monacoLanguage: 'typescript', fileExtensions: ['.ts'], defaultEntryFile: 'main.ts', supportedVersions: ['5.6.2', '5.0.3'], defaultVersion: '5.6.2', executionMode: 'external-provider', compiled: true, executeCommand: 'node main.js', entryPointRule: '', packageManagers: ['npm', 'pnpm', 'yarn'], stdinSupported: true, timeoutMs: 8000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'python', displayName: 'Python', monacoLanguage: 'python', fileExtensions: ['.py'], defaultEntryFile: 'main.py', supportedVersions: ['3.12.5', '3.11.2'], defaultVersion: '3.12.5', executionMode: 'external-provider', compiled: false, executeCommand: 'python3 main.py', entryPointRule: '', packageManagers: ['pip', 'poetry'], stdinSupported: true, timeoutMs: 6000, memoryMb: 192, cpus: '0.5', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'java', displayName: 'Java', monacoLanguage: 'java', fileExtensions: ['.java'], defaultEntryFile: 'Main.java', supportedVersions: ['JDK 17.0.6'], defaultVersion: 'JDK 17.0.6', executionMode: 'external-provider', compiled: true, executeCommand: 'java Main', entryPointRule: '', packageManagers: ['maven', 'gradle'], stdinSupported: true, timeoutMs: 10000, memoryMb: 384, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'c', displayName: 'C', monacoLanguage: 'c', fileExtensions: ['.c'], defaultEntryFile: 'main.c', supportedVersions: ['GCC 14.1.0', 'GCC 9.2.0'], defaultVersion: 'GCC 14.1.0', executionMode: 'external-provider', compiled: true, executeCommand: './a.out', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 8000, memoryMb: 192, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'cpp', displayName: 'C++', monacoLanguage: 'cpp', fileExtensions: ['.cpp'], defaultEntryFile: 'main.cpp', supportedVersions: ['GCC 14.1.0', 'GCC 9.2.0'], defaultVersion: 'GCC 14.1.0', executionMode: 'external-provider', compiled: true, executeCommand: './a.out', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 8000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'go', displayName: 'Go', monacoLanguage: 'go', fileExtensions: ['.go'], defaultEntryFile: 'main.go', supportedVersions: ['1.23.5', '1.18.5'], defaultVersion: '1.23.5', executionMode: 'external-provider', compiled: true, executeCommand: 'go run main.go', entryPointRule: '', packageManagers: ['go'], stdinSupported: true, timeoutMs: 8000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
   { id: 'html', displayName: 'HTML', monacoLanguage: 'html', fileExtensions: ['.html'], defaultEntryFile: 'index.html', supportedVersions: ['HTML5 Sandbox Preview'], defaultVersion: 'HTML5 Sandbox Preview', executionMode: 'browser-preview', compiled: false, executeCommand: 'sandbox-iframe', entryPointRule: '', packageManagers: [], stdinSupported: false, timeoutMs: 3000, memoryMb: 64, cpus: '0.25', pidsLimit: 16, supportsAstTrace: false, available: true },
   { id: 'css', displayName: 'CSS', monacoLanguage: 'css', fileExtensions: ['.css'], defaultEntryFile: 'styles.css', supportedVersions: ['CSS3 Preview'], defaultVersion: 'CSS3 Preview', executionMode: 'browser-preview', compiled: false, executeCommand: 'sandbox-iframe', entryPointRule: '', packageManagers: [], stdinSupported: false, timeoutMs: 3000, memoryMb: 64, cpus: '0.25', pidsLimit: 16, supportsAstTrace: false, available: true },
+  { id: 'sql', displayName: 'SQL', monacoLanguage: 'sql', fileExtensions: ['.sql'], defaultEntryFile: 'query.sql', supportedVersions: ['SQLite 3.27.2'], defaultVersion: 'SQLite 3.27.2', executionMode: 'external-provider', compiled: false, executeCommand: 'sqlite3', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 5000, memoryMb: 128, cpus: '0.5', pidsLimit: 32, supportsAstTrace: false, available: false },
+  { id: 'rust', displayName: 'Rust', monacoLanguage: 'rust', fileExtensions: ['.rs'], defaultEntryFile: 'main.rs', supportedVersions: ['1.85.0'], defaultVersion: '1.85.0', executionMode: 'external-provider', compiled: true, executeCommand: './a.out', entryPointRule: '', packageManagers: ['cargo'], stdinSupported: true, timeoutMs: 12000, memoryMb: 512, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'csharp', displayName: 'C#', monacoLanguage: 'csharp', fileExtensions: ['.cs'], defaultEntryFile: 'Program.cs', supportedVersions: ['Mono 6.6.0.161'], defaultVersion: 'Mono 6.6.0.161', executionMode: 'external-provider', compiled: true, executeCommand: 'mono', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 12000, memoryMb: 512, cpus: '1.0', pidsLimit: 96, supportsAstTrace: false, available: false },
+  { id: 'php', displayName: 'PHP', monacoLanguage: 'php', fileExtensions: ['.php'], defaultEntryFile: 'index.php', supportedVersions: ['8.3.11'], defaultVersion: '8.3.11', executionMode: 'external-provider', compiled: false, executeCommand: 'php index.php', entryPointRule: '', packageManagers: ['composer'], stdinSupported: true, timeoutMs: 6000, memoryMb: 128, cpus: '0.5', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'ruby', displayName: 'Ruby', monacoLanguage: 'ruby', fileExtensions: ['.rb'], defaultEntryFile: 'main.rb', supportedVersions: ['2.7.0'], defaultVersion: '2.7.0', executionMode: 'external-provider', compiled: false, executeCommand: 'ruby main.rb', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 6000, memoryMb: 128, cpus: '0.5', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'kotlin', displayName: 'Kotlin', monacoLanguage: 'kotlin', fileExtensions: ['.kt'], defaultEntryFile: 'Main.kt', supportedVersions: ['2.1.10'], defaultVersion: '2.1.10', executionMode: 'external-provider', compiled: true, executeCommand: 'java -jar', entryPointRule: '', packageManagers: ['gradle', 'maven'], stdinSupported: true, timeoutMs: 12000, memoryMb: 512, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'swift', displayName: 'Swift', monacoLanguage: 'swift', fileExtensions: ['.swift'], defaultEntryFile: 'main.swift', supportedVersions: ['5.2.3'], defaultVersion: '5.2.3', executionMode: 'external-provider', compiled: true, executeCommand: './a.out', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 12000, memoryMb: 384, cpus: '1.0', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'dart', displayName: 'Dart', monacoLanguage: 'dart', fileExtensions: ['.dart'], defaultEntryFile: 'main.dart', supportedVersions: ['2.19.2'], defaultVersion: '2.19.2', executionMode: 'external-provider', compiled: false, executeCommand: 'dart main.dart', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 10000, memoryMb: 256, cpus: '0.75', pidsLimit: 64, supportsAstTrace: false, available: false },
+  { id: 'bash', displayName: 'Bash', monacoLanguage: 'shell', fileExtensions: ['.sh'], defaultEntryFile: 'script.sh', supportedVersions: ['5.0.0'], defaultVersion: '5.0.0', executionMode: 'external-provider', compiled: false, executeCommand: 'bash script.sh', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 5000, memoryMb: 64, cpus: '0.5', pidsLimit: 32, supportsAstTrace: false, available: false },
+  { id: 'shell', displayName: 'Shell', monacoLanguage: 'shell', fileExtensions: ['.sh'], defaultEntryFile: 'script.sh', supportedVersions: ['POSIX sh'], defaultVersion: 'POSIX sh', executionMode: 'external-provider', compiled: false, executeCommand: 'sh script.sh', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 5000, memoryMb: 64, cpus: '0.5', pidsLimit: 32, supportsAstTrace: false, available: false },
   { id: 'json', displayName: 'JSON', monacoLanguage: 'json', fileExtensions: ['.json'], defaultEntryFile: 'data.json', supportedVersions: ['RFC 8259'], defaultVersion: 'RFC 8259', executionMode: 'editor-only', compiled: false, executeCommand: 'validate-only', entryPointRule: '', packageManagers: [], stdinSupported: false, timeoutMs: 1000, memoryMb: 64, cpus: '0.25', pidsLimit: 16, supportsAstTrace: false, available: false },
   { id: 'yaml', displayName: 'YAML', monacoLanguage: 'yaml', fileExtensions: ['.yaml', '.yml'], defaultEntryFile: 'config.yaml', supportedVersions: ['YAML 1.2'], defaultVersion: 'YAML 1.2', executionMode: 'editor-only', compiled: false, executeCommand: 'validate-only', entryPointRule: '', packageManagers: [], stdinSupported: false, timeoutMs: 1000, memoryMb: 64, cpus: '0.25', pidsLimit: 16, supportsAstTrace: false, available: false },
-  { id: 'bash', displayName: 'Bash', monacoLanguage: 'shell', fileExtensions: ['.sh'], defaultEntryFile: 'script.sh', supportedVersions: ['GNU Bash 5.2'], defaultVersion: 'GNU Bash 5.2', executionMode: 'external-provider', compiled: false, executeCommand: 'bash script.sh', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 5000, memoryMb: 64, cpus: '0.5', pidsLimit: 32, supportsAstTrace: false, available: false },
-  { id: 'shell', displayName: 'Shell', monacoLanguage: 'shell', fileExtensions: ['.sh'], defaultEntryFile: 'script.sh', supportedVersions: ['POSIX sh'], defaultVersion: 'POSIX sh', executionMode: 'external-provider', compiled: false, executeCommand: 'sh script.sh', entryPointRule: '', packageManagers: [], stdinSupported: true, timeoutMs: 5000, memoryMb: 64, cpus: '0.5', pidsLimit: 32, supportsAstTrace: false, available: false },
   { id: 'markdown', displayName: 'Markdown', monacoLanguage: 'markdown', fileExtensions: ['.md'], defaultEntryFile: 'README.md', supportedVersions: ['CommonMark / GFM'], defaultVersion: 'CommonMark / GFM', executionMode: 'browser-preview', compiled: false, executeCommand: 'markdown-preview', entryPointRule: '', packageManagers: [], stdinSupported: false, timeoutMs: 1000, memoryMb: 64, cpus: '0.25', pidsLimit: 16, supportsAstTrace: false, available: true },
 ];
 
@@ -105,19 +109,21 @@ export function PlaygroundPage() {
   const frameworks = runtimeRegistry?.frameworks ?? [];
   const externalProviderAvailable = Boolean(runtimeRegistry?.externalProviderAvailable);
 
+  const initialStarter = getLanguageStarter('javascript');
+
   // Active workspace project & file buffers
   const [activeProject, setActiveProject] = useState<WorkspaceProjectDetail | null>(null);
   const [openFileIds, setOpenFileIds] = useState<string[]>([]);
   const [activeFileId, setActiveFileId] = useState<string | null>(null);
   const [draftBuffers, setDraftBuffers] = useState<Record<string, string>>({});
-  const [scratchCode, setScratchCode] = useState(() => playgroundDraft || '');
+  const [scratchCode, setScratchCode] = useState(() => playgroundDraft || initialStarter.code);
   const [scratchFilename, setScratchFilename] = useState(() =>
-    playgroundDraft ? playgroundFilename || 'session.js' : 'main.js'
+    playgroundDraft ? playgroundFilename || 'main.js' : initialStarter.filename
   );
 
   // Toolbar & editor settings
   const [languageId, setLanguageId] = useState<string>('javascript');
-  const [runtimeVersion, setRuntimeVersion] = useState<string>('ES2024 (Browser Sandbox)');
+  const [runtimeVersion, setRuntimeVersion] = useState<string>('Node.js 22.08.0');
   const [editorTheme, setEditorTheme] = useState<'dark' | 'midnight' | 'light'>(settings.editorTheme);
   const [themeInitialized, setThemeInitialized] = useState(false);
   const [fontSize, setFontSize] = useState<number>(settings.editorFontSize);
@@ -126,15 +132,15 @@ export function PlaygroundPage() {
   const monacoEditorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
 
   // Execution & console state
-  const [stdinValue, setStdinValue] = useState('');
+  const [stdinValue, setStdinValue] = useState(() =>
+    playgroundDraft ? '' : initialStarter.sampleStdin
+  );
   const [running, setRunning] = useState(false);
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [executionResult, setExecutionResult] = useState<WorkspaceExecutionResult | null>(null);
   const [terminalLines, setTerminalLines] = useState<string[]>([]);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const activeRunModeRef = useRef<'browser' | 'external' | null>(null);
 
   // AI panel state
   const [aiLoading, setAiLoading] = useState(false);
@@ -147,8 +153,8 @@ export function PlaygroundPage() {
   const [showRight, setShowRight] = useState(true);
   const [showBottom, setShowBottom] = useState(true);
   const [leftWidth, setLeftWidth] = useState(270);
-  const [rightWidth, setRightWidth] = useState(310);
-  const [bottomHeight, setBottomHeight] = useState(220);
+  const [rightWidth, setRightWidth] = useState(320);
+  const [bottomHeight, setBottomHeight] = useState(240);
   const [mobileView, setMobileView] = useState<'explorer' | 'editor' | 'console' | 'ai'>('editor');
 
   // Modals: New Workspace Project & Save As Snippet
@@ -276,9 +282,6 @@ export function PlaygroundPage() {
   }, [activeProject, draftBuffers, scratchFilename, languageId, scratchCode]);
 
   const runtimeBadge = useMemo(() => {
-    if (currentRuntime?.executionMode === 'browser-sandbox') {
-      return { variant: 'success' as const, label: 'Browser Sandbox' };
-    }
     if (currentRuntime?.executionMode === 'browser-preview') {
       return { variant: 'success' as const, label: 'Browser Preview' };
     }
@@ -290,7 +293,7 @@ export function PlaygroundPage() {
         ? currentRuntime.available
         : externalProviderAvailable;
     return isAvailable
-      ? { variant: 'success' as const, label: 'External Runner' }
+      ? { variant: 'success' as const, label: 'Judge0 Server Runtime' }
       : { variant: 'warning' as const, label: 'Execution Unavailable' };
   }, [currentRuntime, externalProviderAvailable]);
 
@@ -302,12 +305,29 @@ export function PlaygroundPage() {
     }
   };
 
-  // Non-destructive language switching: NEVER resets or overwrites editor code!
+  const applyLanguageStarter = (targetLangId: string) => {
+    const starter = getLanguageStarter(targetLangId);
+    if (activeFile) {
+      setDraftBuffers((prev) => ({ ...prev, [activeFile.id]: starter.code }));
+    } else {
+      setScratchCode(starter.code);
+      setScratchFilename(starter.filename);
+    }
+    setStdinValue(starter.sampleStdin);
+  };
+
+  // Language switching preserves custom user code while updating unmodified starter templates cleanly.
   const handleSelectLanguage = (nextLangId: string) => {
     const rt = languages.find((l) => l.id === nextLangId);
     setLanguageId(nextLangId);
     if (rt) {
       setRuntimeVersion(rt.defaultVersion);
+    }
+    if (!activeFile && matchesAnyLanguageStarter(scratchCode)) {
+      const starter = getLanguageStarter(nextLangId);
+      setScratchCode(starter.code);
+      setScratchFilename(starter.filename);
+      setStdinValue(starter.sampleStdin);
     }
     if (activeFile && activeProject) {
       void workspaceApi
@@ -323,9 +343,29 @@ export function PlaygroundPage() {
           );
         })
         .catch(() => {
-          // Keep non-destructive local language state if offline
+          // Keep local language state if offline
         });
     }
+  };
+
+  const handleLoadStarterTemplate = () => {
+    const starter = getLanguageStarter(languageId);
+    applyLanguageStarter(languageId);
+    notify(`Loaded starter template: ${starter.title}`, 'info');
+  };
+
+  const handleResetCode = () => {
+    if (activeFile && dirtyFileIds.has(activeFile.id)) {
+      setDraftBuffers((prev) => {
+        const copy = { ...prev };
+        delete copy[activeFile.id];
+        return copy;
+      });
+      notify(`Reverted ${activeFile.path} to last saved version.`, 'info');
+      return;
+    }
+    applyLanguageStarter(languageId);
+    notify(`Reset editor to ${currentRuntime?.displayName ?? languageId} starter template.`, 'info');
   };
 
   const handleOpenFile = (fileId: string) => {
@@ -388,24 +428,12 @@ export function PlaygroundPage() {
     }
   };
 
-  const handleResetActiveFile = () => {
-    if (activeFile) {
-      setDraftBuffers((prev) => {
-        const copy = { ...prev };
-        delete copy[activeFile.id];
-        return copy;
-      });
-      notify(`Reverted ${activeFile.path} to last saved version.`, 'info');
-    } else {
-      setScratchCode('');
-      notify('Cleared unsaved scratch editor.', 'info');
-    }
-  };
-
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProjName.trim()) return;
     const rt = languages.find((l) => l.id === newProjLanguage);
+    const starter = getLanguageStarter(newProjLanguage);
+    const entryPath = newProjEntry.trim() || rt?.defaultEntryFile || starter.filename;
     setCreatingProj(true);
     try {
       const created = await workspaceApi.createProject({
@@ -413,11 +441,20 @@ export function PlaygroundPage() {
         language: newProjLanguage,
         runtimeVersion: rt?.defaultVersion,
         framework: newProjFramework || null,
-        entryFile: newProjEntry.trim() || rt?.defaultEntryFile || 'main.txt',
+        entryFile: entryPath,
+        initialFiles: [
+          {
+            path: entryPath,
+            isFolder: false,
+            language: newProjLanguage,
+            content: starter.code,
+          },
+        ],
       });
       setActiveProject(created);
       setLanguageId(created.language);
       setRuntimeVersion(created.runtimeVersion);
+      setStdinValue(starter.sampleStdin);
       const entry = created.files.find((f) => !f.isFolder);
       if (entry) {
         setOpenFileIds([entry.id]);
@@ -459,10 +496,13 @@ export function PlaygroundPage() {
   const handleCreateFile = async (path: string, isFolder: boolean) => {
     if (!activeProject) return;
     try {
+      const inferred = inferLanguageId(path, languages);
+      const starter = isFolder ? null : getLanguageStarter(inferred);
       const created = await workspaceApi.createFile(activeProject.id, {
         path,
         isFolder,
-        content: '',
+        language: isFolder ? null : inferred,
+        content: starter && languages.some((l) => l.id === inferred) ? starter.code : '',
       });
       await loadProjectIntoIde(activeProject.id);
       if (!created.isFolder) {
@@ -573,23 +613,60 @@ export function PlaygroundPage() {
     if (mode === 'browser-preview') {
       setShowBottom(true);
       setPreviewRevision((v) => v + 1);
-      const result: WorkspaceExecutionResult = {
-        ok: true,
-        runId,
-        executionAvailable: true,
-        executionMode: 'browser-preview',
-        providerId: 'browser-preview',
-        status: 'preview_ready',
-        languageId,
-        languageName: rt?.displayName ?? languageId,
-        runtimeVersion,
-        framework: activeProject?.framework ?? null,
-        stdout: `${rt?.displayName ?? languageId} preview updated in sandboxed Web Preview.`,
-        stderr: '',
-        exitCode: 0,
-        durationMs: 0,
-      };
-      setExecutionResult(result);
+      if (activeProject) {
+        try {
+          const previewRes = await workspaceApi.executeWorkspace(activeProject.id, {
+            runId,
+            language: languageId,
+            runtimeVersion,
+            entryFile: activeFile && !activeFile.isFolder ? activeFile.path : activeProject.entryFile,
+            stdin: '',
+            filesOverride: liveWorkspaceFiles.map((f) => ({
+              path: f.path,
+              isFolder: f.isFolder,
+              content: f.content,
+            })),
+          });
+          setExecutionResult(previewRes);
+        } catch {
+          setExecutionResult({
+            ok: true,
+            runId,
+            executionAvailable: true,
+            executionMode: 'browser-preview',
+            providerId: 'browser-preview',
+            status: 'preview_ready',
+            languageId,
+            languageName: rt?.displayName ?? languageId,
+            runtimeVersion,
+            framework: activeProject?.framework ?? null,
+            stdout: `${rt?.displayName ?? languageId} preview updated in sandboxed Web Preview.`,
+            stderr: '',
+            compileOutput: '',
+            runtimeError: '',
+            exitCode: 0,
+            durationMs: 0,
+          });
+        }
+      } else {
+        setExecutionResult({
+          ok: true,
+          runId,
+          executionAvailable: true,
+          executionMode: 'browser-preview',
+          providerId: 'browser-preview',
+          status: 'preview_ready',
+          languageId,
+          languageName: rt?.displayName ?? languageId,
+          runtimeVersion,
+          stdout: `${rt?.displayName ?? languageId} preview updated in sandboxed Web Preview.`,
+          stderr: '',
+          compileOutput: '',
+          runtimeError: '',
+          exitCode: 0,
+          durationMs: 0,
+        });
+      }
       setTerminalLines((prev) => [
         ...prev,
         `\r\n[Web Preview] Rendered ${rt?.displayName ?? languageId} workspace in sandboxed preview.`,
@@ -611,128 +688,19 @@ export function PlaygroundPage() {
         runtimeVersion,
         stdout: '',
         stderr: '',
+        compileOutput: '',
+        runtimeError: '',
         exitCode: 0,
         durationMs: 0,
       });
       return;
     }
 
-    if (mode === 'browser-sandbox') {
-      if (!currentCode.trim()) {
-        notify('Write JavaScript code in the editor before running.', 'error');
-        return;
-      }
-
-      let parsedInput: unknown[] = [];
-      if (stdinValue.trim()) {
-        if (stdinValue.trim().startsWith('[')) {
-          try {
-            const parsed = JSON.parse(stdinValue.trim());
-            parsedInput = Array.isArray(parsed) ? parsed : [parsed];
-          } catch {
-            parsedInput = [stdinValue];
-          }
-        } else {
-          parsedInput = [stdinValue];
-        }
-      }
-
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-      activeRunModeRef.current = 'browser';
-      setRunning(true);
-      setActiveRunId(runId);
-      setShowBottom(true);
-
-      setTerminalLines((prev) => [
-        ...prev,
-        `\r\n[Browser Sandbox] Running ${rt?.displayName ?? 'JavaScript'} (${runtimeVersion}) · entry: ${currentFilename}`,
-      ]);
-
-      try {
-        const res = await runJavaScriptInBrowser({
-          code: currentCode,
-          input: parsedInput,
-          timeoutMs: rt?.timeoutMs ?? 3000,
-          signal: controller.signal,
-        });
-
-        const mappedStatus: WorkspaceExecutionResult['status'] =
-          controller.signal.aborted
-            ? 'stopped'
-            : res.error && /time limit|timed out/i.test(res.error)
-            ? 'timed_out'
-            : res.ok
-            ? 'completed'
-            : 'runtime_error';
-
-        const execResult: WorkspaceExecutionResult = {
-          ok: res.ok,
-          runId,
-          executionAvailable: true,
-          executionMode: 'browser-sandbox',
-          providerId: 'browser-sandbox',
-          status: mappedStatus,
-          languageId: 'javascript',
-          languageName: 'JavaScript',
-          runtimeVersion,
-          framework: activeProject?.framework ?? null,
-          stdout: res.output,
-          stderr: res.error ?? '',
-          exitCode: res.ok ? 0 : 1,
-          durationMs: res.durationMs,
-          commandSummary: `browser-sandbox ${currentFilename}`,
-        };
-
-        setExecutionResult(execResult);
-        setTerminalLines((prev) => [
-          ...prev,
-          ...(res.output ? res.output.split('\n') : []),
-          ...(res.error ? res.error.split('\n').map((l) => `[error] ${l}`) : []),
-          `[exit ${execResult.exitCode} · ${res.durationMs}ms · ${mappedStatus}]`,
-        ]);
-
-        try {
-          await codingApi.createSession({
-            title: activeProject ? `${activeProject.name} (${currentFilename})` : currentFilename,
-            kind: 'Playground',
-            language: 'JavaScript',
-            code: currentCode,
-            input: parsedInput,
-            output: res.output || null,
-            errorMessage: res.error ?? null,
-            executionStatus: res.ok ? 'Completed' : 'Runtime Error',
-            durationMs: res.durationMs,
-            metadata: {
-              runId,
-              providerId: 'browser-sandbox',
-              entryFile: currentFilename,
-            },
-            steps: res.trace as unknown as Array<Record<string, unknown>>,
-            truncated: res.truncated,
-          });
-          void fetchSessions({ kind: 'Playground' });
-        } catch {
-          // Do not mask sandbox output if session persistence fails
-        }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Browser sandbox execution failed.';
-        setTerminalLines((prev) => [...prev, `[error] ${msg}`]);
-        notify(msg, 'error');
-      } finally {
-        abortControllerRef.current = null;
-        activeRunModeRef.current = null;
-        setRunning(false);
-        setActiveRunId(null);
-      }
-      return;
-    }
-
-    // External execution provider path (Python, Java, C, C++, Go, Rust, etc.)
+    // All programmable languages (JS, TS, Python, Java, C, C++, Go, SQL, etc.) execute through Express -> Judge0
     let targetProject = activeProject;
     if (!targetProject) {
       if (!currentCode.trim()) {
-        notify('Write code in the editor or create a workspace file before running.', 'error');
+        notify('Write code in the editor before running.', 'error');
         return;
       }
       try {
@@ -758,12 +726,11 @@ export function PlaygroundPage() {
         }
         await fetchWorkspaces();
       } catch (err) {
-        notify(err instanceof Error ? err.message : 'Could not prepare workspace for run.', 'error');
+        notify(err instanceof Error ? err.message : 'Could not prepare workspace for execution.', 'error');
         return;
       }
     }
 
-    activeRunModeRef.current = 'external';
     setRunning(true);
     setActiveRunId(runId);
     setShowBottom(true);
@@ -776,7 +743,7 @@ export function PlaygroundPage() {
 
     setTerminalLines((prev) => [
       ...prev,
-      `\r\n[Execution Provider] Preparing ${rt?.displayName ?? languageId} (${runtimeVersion}) · entry: ${
+      `\r\n[Express -> Judge0] Executing ${rt?.displayName ?? languageId} (${runtimeVersion}) · entry: ${
         activeFile?.path || targetProject.entryFile
       }`,
     ]);
@@ -796,9 +763,13 @@ export function PlaygroundPage() {
         ...prev,
         ...(res.commandSummary ? [`$ ${res.commandSummary}`] : []),
         ...(res.stdout ? res.stdout.split('\n') : []),
-        ...(res.stderr ? res.stderr.split('\n').map((l) => `[stderr] ${l}`) : []),
+        ...(res.compileOutput ? res.compileOutput.split('\n').map((l) => `[compile] ${l}`) : []),
+        ...(res.runtimeError ? res.runtimeError.split('\n').map((l) => `[runtime] ${l}`) : []),
+        ...(res.stderr && !res.compileOutput && !res.runtimeError
+          ? res.stderr.split('\n').map((l) => `[stderr] ${l}`)
+          : []),
         ...(res.unavailableReason ? [`[unavailable] ${res.unavailableReason}`] : []),
-        `[exit ${res.exitCode ?? 'n/a'} · ${res.durationMs}ms · ${res.status}]`,
+        `[status: ${res.status} · exit ${res.exitCode ?? 'n/a'} · ${res.durationMs}ms]`,
       ]);
 
       if (res.executionAvailable) {
@@ -809,19 +780,12 @@ export function PlaygroundPage() {
       setTerminalLines((prev) => [...prev, `[error] ${msg}`]);
       notify(msg, 'error');
     } finally {
-      activeRunModeRef.current = null;
       setRunning(false);
       setActiveRunId(null);
     }
   };
 
   const handleStopExecution = async () => {
-    if (activeRunModeRef.current === 'browser') {
-      abortControllerRef.current?.abort();
-      setTerminalLines((prev) => [...prev, '[stopped] Cancelled browser sandbox execution.']);
-      notify('Stopped browser sandbox execution.', 'info');
-      return;
-    }
     if (!activeProject || !activeRunId) return;
     try {
       await workspaceApi.stopWorkspace(activeProject.id, activeRunId);
@@ -890,13 +854,20 @@ export function PlaygroundPage() {
     }
   };
 
-  const handleRunAiTask = async (task: PlaygroundAiTask, label: string) => {
+  const handleRunAiTask = async (
+    task: PlaygroundAiTask,
+    label: string,
+    extra?: { prompt?: string }
+  ) => {
     const codeTarget =
       task === 'explain-selection' && selectedText.trim() ? selectedText : currentCode;
-    if (!codeTarget.trim()) {
+    if (task !== 'generate-code' && !codeTarget.trim()) {
       notify('Add code in the editor before running AI analysis.', 'error');
       return;
     }
+
+    const displayLang = currentRuntime?.displayName ?? languageId;
+    const referenceCode = activeFile ? activeFile.content : getLanguageStarter(languageId).code;
 
     setAiLoading(true);
     setAiError(null);
@@ -905,24 +876,31 @@ export function PlaygroundPage() {
     setMobileView('ai');
 
     const questionByTask: Record<PlaygroundAiTask, string> = {
-      'code-analysis': `Analyze this ${currentRuntime?.displayName ?? languageId} file (${currentFilename}).`,
       'explain-selection': selectedText.trim()
-        ? `Explain this selected ${currentRuntime?.displayName ?? languageId} snippet in detail.`
-        : `Explain this ${currentRuntime?.displayName ?? languageId} code cleanly step by step.`,
-      concepts: `Explain the core ${currentRuntime?.displayName ?? languageId} programming concepts used in this code.`,
-      'find-bugs': `Find potential bugs, edge-case failures, or subtle defects in this ${currentRuntime?.displayName ?? languageId} code.`,
-      'suggest-improvements': `Suggest readability, safety, and idiomatic ${currentRuntime?.displayName ?? languageId} improvements.`,
-      tests: `Generate normal, boundary, edge, and invalid test cases for this ${currentRuntime?.displayName ?? languageId} code.`,
-      'error-explain': `Explain this ${currentRuntime?.displayName ?? languageId} compiler/runtime error and how to fix it.`,
-      performance: `Analyze time/space complexity and suggest performance improvements for this ${currentRuntime?.displayName ?? languageId} code.`,
+        ? `Explain this selected ${displayLang} snippet in detail.`
+        : `Explain this ${displayLang} code cleanly step by step.`,
+      debug: `Debug this ${displayLang} code (${currentFilename}). Identify logical bugs, compilation/runtime issues, and fixes.`,
+      optimize: `Optimize this ${displayLang} code for clarity, time complexity, and memory usage while preserving correctness.`,
+      compare: `Compare the current ${displayLang} implementation against the reference/starter code and summarize functional and structural differences.`,
+      'code-analysis': `Analyze this ${displayLang} file (${currentFilename}).`,
+      tests: `Generate normal, boundary, edge, and invalid test cases for this ${displayLang} code.`,
+      'error-explain': `Explain this ${displayLang} compiler/runtime error and how to fix it.`,
+      'generate-code':
+        extra?.prompt?.trim() || `Generate clean, runnable ${displayLang} starter code.`,
     };
 
     try {
       const res = await tutorApi.invokeAi(task, {
         code: codeTarget,
-        language: currentRuntime?.displayName ?? languageId,
-        topic: currentRuntime?.displayName ?? languageId,
+        previousCode: task === 'compare' ? referenceCode : undefined,
+        language: displayLang,
+        topic: displayLang,
+        stdin: stdinValue || undefined,
+        stdout: executionResult?.stdout || undefined,
+        compileOutput: executionResult?.compileOutput || undefined,
+        runtimeError: executionResult?.runtimeError || undefined,
         error: executionResult?.stderr || undefined,
+        prompt: extra?.prompt,
         question: questionByTask[task],
       });
       setAiResponse(res);
@@ -934,10 +912,23 @@ export function PlaygroundPage() {
     }
   };
 
+  const handleApplyGeneratedCode = (code: string) => {
+    handleEditorChange(code);
+    notify(`Applied generated ${currentRuntime?.displayName ?? languageId} code to editor.`);
+  };
+
   const handleOpenInTutor = async () => {
+    const displayLang = currentRuntime?.displayName ?? languageId;
+    setPlaygroundDraft(
+      currentCode,
+      `${displayLang}: ${currentFilename}`,
+      currentFilename,
+      stdinValue,
+      displayLang
+    );
     try {
       const conv = await createConversation(
-        `${currentRuntime?.displayName ?? languageId}: ${currentFilename}`,
+        `${displayLang}: ${currentFilename}`,
         currentCode
       );
       if (conv.id) {
@@ -965,7 +956,7 @@ export function PlaygroundPage() {
       } else if (axis === 'x-right') {
         setRightWidth(Math.min(440, Math.max(240, initRight - (ev.clientX - startX))));
       } else {
-        setBottomHeight(Math.min(440, Math.max(150, initBottom - (ev.clientY - startY))));
+        setBottomHeight(Math.min(460, Math.max(170, initBottom - (ev.clientY - startY))));
       }
     };
 
@@ -996,9 +987,7 @@ export function PlaygroundPage() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-sm font-bold text-[#172033]">Universal Code Playground</h1>
-                <Badge variant={runtimeBadge.variant}>
-                  {runtimeBadge.label}
-                </Badge>
+                <Badge variant={runtimeBadge.variant}>{runtimeBadge.label}</Badge>
               </div>
               <p className="font-mono text-[11px] text-[#64748B]">
                 {currentFilename}
@@ -1032,6 +1021,16 @@ export function PlaygroundPage() {
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={handleLoadStarterTemplate}
+            title={`Load ${currentRuntime?.displayName ?? languageId} starter example`}
+            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 text-xs font-medium text-[#172033] hover:border-[#635BDB]/40 hover:bg-[#EEF0FF]/60"
+          >
+            <FileCode2 className="h-3.5 w-3.5 text-[#635BDB]" />
+            <span>Starter Template</span>
+          </button>
 
           <select
             aria-label="Editor theme"
@@ -1140,10 +1139,10 @@ export function PlaygroundPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={handleResetActiveFile}
+            onClick={handleResetCode}
             disabled={running}
           >
-            <RotateCcw className="h-3.5 w-3.5" /> Reset
+            <RotateCcw className="h-3.5 w-3.5" /> Reset Code
           </Button>
           <Button
             variant="outline"
@@ -1320,7 +1319,7 @@ export function PlaygroundPage() {
           {/* Monaco Editor */}
           <div
             className={cn(
-              'min-h-[280px] flex-1 p-2 bg-[#F8FAFC]',
+              'min-h-[260px] flex-1 p-2 bg-[#F8FAFC]',
               mobileView === 'console' && 'hidden lg:block'
             )}
           >
@@ -1354,7 +1353,7 @@ export function PlaygroundPage() {
           {/* BOTTOM: Universal Execution Console */}
           {showBottom && (
             <div
-              style={{ height: typeof window !== 'undefined' && window.innerWidth >= 1024 ? `${bottomHeight}px` : '260px' }}
+              style={{ height: typeof window !== 'undefined' && window.innerWidth >= 1024 ? `${bottomHeight}px` : '270px' }}
               className={cn(
                 'shrink-0 border-t border-[#E5E7EB] lg:border-t-0',
                 mobileView === 'editor' && 'hidden lg:block'
@@ -1413,12 +1412,13 @@ export function PlaygroundPage() {
               languageName={currentRuntime?.displayName ?? languageId}
               filename={currentFilename}
               selectedText={selectedText}
-              lastError={executionResult?.stderr || undefined}
+              lastError={executionResult?.compileOutput || executionResult?.runtimeError || executionResult?.stderr || undefined}
               aiLoading={aiLoading}
               aiError={aiError}
               aiResponse={aiResponse}
               activeTaskLabel={activeAiTaskLabel}
-              onRunAiTask={(task, label) => void handleRunAiTask(task, label)}
+              onRunAiTask={(task, label, extra) => void handleRunAiTask(task, label, extra)}
+              onApplyGeneratedCode={handleApplyGeneratedCode}
               onOpenInTutor={() => void handleOpenInTutor()}
             />
           </div>

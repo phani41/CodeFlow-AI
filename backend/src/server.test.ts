@@ -101,9 +101,15 @@ vi.mock('./config/env.js', () => ({
     AI_SERVICE_SECRET: 'test-secret',
     AI_REQUEST_TIMEOUT_MS: 150000,
     EXECUTION_PROVIDER: 'none',
+    JUDGE0_API_URL: '',
+    JUDGE0_API_KEY: '',
+    JUDGE0_API_HOST: '',
+    JUDGE0_AUTH_HEADER: 'X-Auth-Token',
     EXECUTION_PROVIDER_URL: '',
     EXECUTION_PROVIDER_API_KEY: '',
     EXECUTION_TIMEOUT_MS: 3000,
+    EXECUTION_MEMORY_LIMIT_KB: 131072,
+    EXECUTION_RATE_LIMIT_MAX: 30,
     WORKSPACE_SECRET_KEY: 'test-workspace-secret-key-32-bytes!!',
     SUPABASE_URL: 'https://test.supabase.co',
     SUPABASE_ANON_KEY: 'anon',
@@ -1032,9 +1038,10 @@ describe('Express Clerk + Supabase API suite', () => {
     };
     expect(runtimes.externalProviderAvailable).toBe(false);
     expect(runtimes.providerId).toBe('none');
-    expect(runtimes.browserLanguages).toEqual(expect.arrayContaining(['javascript', 'html', 'css']));
-    expect(runtimes.languages.find((l) => l.id === 'javascript')?.available).toBe(true);
+    expect(runtimes.browserLanguages).toEqual(expect.arrayContaining(['html', 'css', 'markdown']));
+    expect(runtimes.languages.find((l) => l.id === 'javascript')?.available).toBe(false);
     expect(runtimes.languages.find((l) => l.id === 'python')?.available).toBe(false);
+    expect(runtimes.languages.find((l) => l.id === 'html')?.available).toBe(true);
     expect(runtimes.languages.length).toBeGreaterThanOrEqual(20);
     expect(runtimes.frameworks.length).toBeGreaterThanOrEqual(10);
 

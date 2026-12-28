@@ -273,6 +273,22 @@ function mockBackendApi(mode: 'empty' | 'error' = 'empty') {
       );
     }
 
+    if (url.includes('/api/traces/')) {
+      return new Response(
+        JSON.stringify({
+          id: 'trace-99',
+          sessionId: 'sess-99',
+          title: 'Sample Trace',
+          language: 'JavaScript',
+          code: 'const x = 1;\nconsole.log(x);',
+          steps: [{ step: 1, kind: 'line', line: 1, variables: { x: 1 }, callStack: [] }],
+          truncated: false,
+          createdAt: '2026-12-27T12:00:00.000Z',
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+
     return new Response(
       JSON.stringify({ items: [], nextCursor: null, hasMore: false }),
       { status: 200, headers: { 'content-type': 'application/json' } }

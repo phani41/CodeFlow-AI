@@ -1,14 +1,17 @@
+import { useState } from 'react';
 import {
   AlertCircle,
   Bug,
+  Check,
   CheckCircle2,
   FlaskConical,
   Gauge,
+  GitCompare,
   Lightbulb,
   Loader2,
   MessageCircle,
   Sparkles,
-  Wrench,
+  Wand2,
 } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
@@ -16,14 +19,14 @@ import { ApiErrorBanner } from '../ui/ApiErrorBanner';
 import type { AiTaskResponse } from '../../types/domain';
 
 export type PlaygroundAiTask =
-  | 'code-analysis'
   | 'explain-selection'
-  | 'concepts'
-  | 'find-bugs'
-  | 'suggest-improvements'
+  | 'debug'
+  | 'optimize'
+  | 'compare'
+  | 'code-analysis'
   | 'tests'
   | 'error-explain'
-  | 'performance';
+  | 'generate-code';
 
 interface PlaygroundAiPanelProps {
   languageName: string;
@@ -34,7 +37,8 @@ interface PlaygroundAiPanelProps {
   aiError: string | null;
   aiResponse: AiTaskResponse | null;
   activeTaskLabel: string | null;
-  onRunAiTask: (task: PlaygroundAiTask, label: string) => void;
+  onRunAiTask: (task: PlaygroundAiTask, label: string, extra?: { prompt?: string }) => void;
+  onApplyGeneratedCode?: (code: string) => void;
   onOpenInTutor: () => void;
 }
 
@@ -48,23 +52,26 @@ export function PlaygroundAiPanel({
   aiResponse,
   activeTaskLabel,
   onRunAiTask,
+  onApplyGeneratedCode,
   onOpenInTutor,
 }: PlaygroundAiPanelProps) {
+  const [genPrompt, setGenPrompt] = useState('');
+
   const actions: Array<{
     task: PlaygroundAiTask;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     disabled?: boolean;
   }> = [
-    { task: 'code-analysis', label: 'Analyze Code', icon: Sparkles },
     {
       task: 'explain-selection',
       label: selectedText.trim() ? 'Explain Selection' : 'Explain Code',
       icon: Lightbulb,
     },
-    { task: 'concepts', label: 'Explain Concepts', icon: Sparkles },
-    { task: 'find-bugs', label: 'Find Bugs', icon: Bug },
-    { task: 'suggest-improvements', label: 'Suggest Improvements', icon: Wrench },
+    { task: 'debug', label: 'Debug Code', icon: Bug },
+    { task: 'optimize', label: 'Optimize Code', icon: Gauge },
+    { task: 'compare', label: 'Compare Code', icon: GitCompare },
+    { task: 'code-analysis', label: 'Analyze Code', icon: Sparkles },
     { task: 'tests', label: 'Generate Tests', icon: FlaskConical },
     {
       task: 'error-explain',
@@ -72,8 +79,15 @@ export function PlaygroundAiPanel({
       icon: AlertCircle,
       disabled: !lastError,
     },
-    { task: 'performance', label: 'Performance Tips', icon: Gauge },
   ];
+
+  const handleGenerate = (e: React.FormEvent) => {
+    e.preventDefault();
+    const prompt = genPrompt.trim() || `Write an idiomatic ${languageName} example`;
+    onRunAiTask('generate-code', 'Generate Code', { prompt });
+  };
+
+  const generatedCode = (aiResponse?.generated_code || aiResponse?.code || '').trim();
 
   return (
     <aside className="flex h-full min-h-0 flex-col bg-white">
@@ -118,6 +132,25 @@ export function PlaygroundAiPanel({
           })}
         </div>
 
+        <form onSubmit={handleGenerate} className="space-y-1.5 rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] p-2.5">
+          <label htmlFor="ai-generate-prompt" className="block text-[11px] font-semibold text-[#172033]">
+            Generate {languageName} Code
+          </label>
+          <div className="flex gap-1.5">
+            <input
+              id="ai-generate-prompt"
+              type="text"
+              value={genPrompt}
+              onChange={(e) => setGenPrompt(e.target.value)}
+              placeholder={`Describe ${languageName} task to generate…`}
+              className="h-8 min-w-0 flex-1 rounded-[8px] border border-[#E5E7EB] bg-white px-2.5 text-xs outline-none focus:border-[#635BDB]"
+            />
+            <Button type="submit" size="sm" disabled={aiLoading}>
+              <Wand2 className="h-3 w-3" /> Generate
+            </Button>
+          </div>
+        </form>
+
         {selectedText.trim() && (
           <div className="rounded-[8px] border border-[#635BDB]/30 bg-[#EEF0FF]/50 px-2.5 py-1.5 text-[11px] text-[#172033]">
             Selection ready ({selectedText.length} chars) — click{' '}
@@ -128,7 +161,7 @@ export function PlaygroundAiPanel({
         {aiLoading && (
           <div className="flex items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-[#F8FAFC] p-3 text-xs text-[#64748B]">
             <Loader2 className="h-4 w-4 animate-spin text-[#635BDB]" />
-            <span>Running {activeTaskLabel || 'AI analysis'}…</span>
+            <span>Running {activeTaskLabel || 'AI analysis'} for {languageName}…</span>
           </div>
         )}
 
@@ -144,6 +177,28 @@ export function PlaygroundAiPanel({
                 </Badge>
               )}
             </div>
+
+            {generatedCode && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Generated {languageName} Code
+                  </p>
+                  {onApplyGeneratedCode && (
+                    <button
+                      type="button"
+                      onClick={() => onApplyGeneratedCode(generatedCode)}
+                      className="inline-flex items-center gap-1 rounded bg-[#635BDB] px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-[#5249c9]"
+                    >
+                      <Check className="h-3 w-3" /> Apply to Editor
+                    </button>
+                  )}
+                </div>
+                <pre className="max-h-48 overflow-auto rounded-[8px] border border-[#1F2937] bg-[#111827] p-2.5 font-mono text-[11px] text-slate-100">
+                  {generatedCode}
+                </pre>
+              </div>
+            )}
 
             {aiResponse.concepts && aiResponse.concepts.length > 0 && (
               <div className="flex flex-wrap gap-1">
@@ -199,7 +254,7 @@ export function PlaygroundAiPanel({
           !aiLoading &&
           !aiError && (
             <p className="rounded-[10px] border border-dashed border-[#E5E7EB] bg-[#F8FAFC] p-3 text-xs leading-relaxed text-[#64748B]">
-              Choose an action above to analyze your {languageName} code, diagnose compiler errors, or generate tests via the LangGraph AI service.
+              Choose an action above to explain, debug, optimize, compare, or generate {languageName} code via the LangGraph AI service.
             </p>
           )
         )}

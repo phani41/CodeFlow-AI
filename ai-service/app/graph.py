@@ -9,17 +9,21 @@ AGENT_NAMES = {
     "execution_analysis",
     "misconception",
     "ai_tutor",
+    "code_generation",
     "test_generation",
     "learning_recommendation",
 }
 
 SUPPORTED_TASKS = {
     "explain",
+    "explain-code",
     "explain-selection",
     "code-analysis",
     "concepts",
     "concept",
     "improve",
+    "optimize",
+    "optimize-code",
     "suggestions",
     "suggest-improvements",
     "performance",
@@ -31,8 +35,12 @@ SUPPORTED_TASKS = {
     "misconception",
     "bugs",
     "find-bugs",
+    "debug",
+    "debug-code",
     "tutor",
     "chat",
+    "generate-code",
+    "generate",
     "tests",
     "test-generation",
     "recommendations",
@@ -42,15 +50,20 @@ SUPPORTED_TASKS = {
     "bug-replay",
 }
 
+JS_RETRIEVAL_LANGUAGES = {"", "javascript", "js", "typescript", "ts", "node", "nodejs"}
+
 
 def _plan(task: str) -> list[str]:
     if task in {
         "explain",
+        "explain-code",
         "explain-selection",
         "code-analysis",
         "concepts",
         "concept",
         "improve",
+        "optimize",
+        "optimize-code",
         "suggestions",
         "suggest-improvements",
         "performance",
@@ -62,10 +75,12 @@ def _plan(task: str) -> list[str]:
         return ["execution_analysis", "ai_tutor"]
     if task in {"misconceptions", "misconception"}:
         return ["misconception"]
-    if task in {"bugs", "find-bugs"}:
+    if task in {"bugs", "find-bugs", "debug", "debug-code"}:
         return ["misconception", "code_analysis"]
     if task in {"tutor", "chat"}:
         return ["ai_tutor"]
+    if task in {"generate-code", "generate"}:
+        return ["code_generation"]
     if task in {"tests", "test-generation"}:
         return ["test_generation"]
     if task in {"recommendations", "learning"}:
@@ -77,13 +92,17 @@ def _plan(task: str) -> list[str]:
 
 def _router(state: SharedState) -> dict[str, Any]:
     payload = state.get("payload", {})
-    text = " ".join(str(payload.get(key, "")) for key in ("question", "code", "topic", "error"))
+    raw_lang = str(payload.get("language") or payload.get("languageId") or "").strip().lower()
+    text = " ".join(str(payload.get(key, "")) for key in ("question", "code", "topic", "error", "compileOutput", "runtimeError"))
     errors: list[str] = []
-    try:
-        context = retrieve(text, count=4)
-    except EmbeddingCompatibilityError as err:
-        context = []
-        errors.append(f"retrieval: {str(err)[:240]}")
+    context: list[dict[str, str]] = []
+    # Curated Chroma excerpts are JavaScript-centric; skip retrieving them for unrelated languages so JS idioms do not leak.
+    if raw_lang in JS_RETRIEVAL_LANGUAGES:
+        try:
+            context = retrieve(text, count=4)
+        except EmbeddingCompatibilityError as err:
+            context = []
+            errors.append(f"retrieval: {str(err)[:240]}")
     return {
         "plan": _plan(state.get("task", "tutor")),
         "cursor": 0,
@@ -96,7 +115,12 @@ def _router(state: SharedState) -> dict[str, Any]:
 def _agent_node(name: str):
     def run(state: SharedState) -> dict[str, Any]:
         try:
-            result = run_agent(name, state.get("payload", {}), state.get("context", []), state.get("conversation", []))
+            result = run_agent(
+                name,
+                {**state.get("payload", {}), "task": state.get("task", "")},
+                state.get("context", []),
+                state.get("conversation", []),
+            )
             outputs = dict(state.get("outputs", {}))
             outputs[name] = result
             return {"outputs": outputs, "cursor": state.get("cursor", 0) + 1}
@@ -113,17 +137,22 @@ def _next(state: SharedState) -> str:
 
 def _finalize(state: SharedState) -> dict[str, Any]:
     outputs = state.get("outputs", {})
+    payload = state.get("payload", {})
     primary = next(iter(outputs.values()), {})
     merged = dict(primary)
     if len(outputs) > 1:
         merged["agent_outputs"] = outputs
         merged["explanation"] = "\n\n".join(item.get("explanation", "") for item in outputs.values() if item.get("explanation"))
         merged["sources"] = list({item.get("source"): item for output in outputs.values() for item in output.get("sources", [])}.values())
+    merged["language"] = str(payload.get("language") or primary.get("language") or "")
     merged["agents_invoked"] = list(outputs)
     merged["retrieval_used"] = bool(state.get("context"))
     merged["errors"] = state.get("errors", [])
     merged["generated_suggestions"] = primary.get("suggestions", [])
     merged["retrieved_sources"] = merged.get("sources", [])
+    if primary.get("generated_code"):
+        merged["generated_code"] = primary["generated_code"]
+        merged["code"] = primary["generated_code"]
     return {"response": merged}
 
 
