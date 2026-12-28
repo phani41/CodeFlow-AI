@@ -101,7 +101,7 @@ describe('execution providers, Judge0 integration, rate limits & secret protecti
       expect(res.executionAvailable).toBe(false);
       expect(res.status).toBe('unavailable');
       expect(res.stdout).toBe('');
-      expect(res.unavailableReason).toMatch(/no external execution provider/i);
+      expect(res.unavailableReason).toMatch(/no (Judge0 \/ )?external execution provider/i);
     }
 
     const htmlRes = await provider.executeWorkspace({

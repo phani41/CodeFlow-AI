@@ -133,7 +133,7 @@ export function createApp(options: CreateAppOptions = {}) {
         '/api/resources/{slug}': { get: { security: [{ bearerAuth: [] }] } },
         '/api/sessions': { get: { security: [{ bearerAuth: [] }] }, post: { security: [{ bearerAuth: [] }] } },
         '/api/sessions/{id}': { get: { security: [{ bearerAuth: [] }] }, delete: { security: [{ bearerAuth: [] }] } },
-        '/api/execute/instrument': { post: { security: [{ bearerAuth: [] }], summary: 'AST-instrument JavaScript for safe browser-sandbox trace capture (no server execution)' } },
+        '/api/execute/instrument': { post: { security: [{ bearerAuth: [] }], summary: 'AST-instrument JavaScript for step trace capture (no direct server execution)' } },
         '/api/execute': { post: { security: [{ bearerAuth: [] }], summary: 'Execute multi-language code via configured external execution provider (Judge0 CE / HTTP)' } },
         '/api/traces': { get: { security: [{ bearerAuth: [] }] } },
         '/api/traces/{id}': { get: { security: [{ bearerAuth: [] }] } },

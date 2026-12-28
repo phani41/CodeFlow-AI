@@ -651,10 +651,10 @@ describe('Express Clerk + Supabase API suite', () => {
       database: 'supabase',
       dbConnected: true,
       execution: {
-        browserSandbox: true,
-        browserPreview: true,
-        externalProvider: 'none',
-        externalProviderAvailable: false,
+        provider: 'none',
+        providerAvailable: false,
+        providerConfigured: false,
+        browserPreview: ['html', 'css', 'markdown'],
       },
     });
 
@@ -1114,7 +1114,7 @@ describe('Express Clerk + Supabase API suite', () => {
     };
     expect(execBody.executionAvailable).toBe(false);
     expect(execBody.status).toBe('unavailable');
-    expect(execBody.unavailableReason).toMatch(/no external execution provider/i);
+    expect(execBody.unavailableReason).toMatch(/no (Judge0 \/ )?external execution provider/i);
 
     // Browser-preview languages return preview_ready without requiring an external provider
     const htmlPreviewRes = await request(`/api/workspaces/${project.id}/execute`, {
