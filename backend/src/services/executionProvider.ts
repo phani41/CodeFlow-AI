@@ -816,15 +816,7 @@ export class HttpExecutionProvider implements ExecutionProvider {
   }
 }
 
-let customProviderOverride: ExecutionProvider | null = null;
-
-export function setExecutionProviderForTests(provider: ExecutionProvider | null): void {
-  customProviderOverride = provider;
-}
-
 export function getExecutionProvider(): ExecutionProvider {
-  if (customProviderOverride) return customProviderOverride;
-
   const mode = env.EXECUTION_PROVIDER;
   const judge0Url = env.JUDGE0_API_URL || (mode === 'judge0' ? env.EXECUTION_PROVIDER_URL : '');
 

@@ -139,7 +139,7 @@ export function UniversalConsolePanel({
   useEffect(() => {
     let disposed = false;
     const el = termContainerRef.current;
-    if (!el || typeof window === 'undefined' || import.meta.env.VITEST) {
+    if (!el || typeof window === 'undefined') {
       return;
     }
 

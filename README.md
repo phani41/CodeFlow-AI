@@ -90,24 +90,11 @@ npm run dev:ai
 - **Express API:** `http://localhost:4000` (`GET /health`, `GET /api-docs`)
 - **AI Service:** `http://127.0.0.1:8000` (`GET /health`, `GET /docs`)
 
-## Build & Verification Tests
+## Production Build & Type Checks
 
 ```sh
 npm run typecheck
-npm test
 npm run build
-```
-
-Run live Judge0 integration checks against your configured `JUDGE0_API_URL`:
-
-```sh
-RUN_JUDGE0_INTEGRATION=1 JUDGE0_API_URL=https://ce.judge0.com npx --workspace backend vitest run src/services/judge0.live.integration.test.ts
-```
-
-Run AI service unit tests from `ai-service/`:
-
-```sh
-python -m unittest discover -s tests -v
 ```
 
 ## Production Deployment
