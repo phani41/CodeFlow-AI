@@ -547,4 +547,68 @@ describe('CodeFlow AI Clerk authentication without mandatory phone/SMS', () => {
     expect(await screen.findByText(/Unable to load backend data/i, {}, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByText(/Database unavailable/i)).toBeInTheDocument();
   }, 15000);
+
+  it('supports direct navigation to /dashboard with query params and nested protected routes when signed in', async () => {
+    authState.isSignedIn = true;
+    mockBackendApi('empty');
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/dashboard?__clerk_handshake=token_abc']}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(
+      await screen.findByText(/Total Coding Sessions/i, {}, { timeout: 15000 })
+    ).toBeInTheDocument();
+    unmount();
+
+    const { unmount: unmountNested } = render(
+      <MemoryRouter initialEntries={['/visualizer/trace-99']}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(
+      await screen.findByRole('heading', { name: /Execution Visualizer/i }, { timeout: 8000 })
+    ).toBeInTheDocument();
+    unmountNested();
+
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(
+      await screen.findByRole('heading', { name: /^Settings$/i }, { timeout: 8000 })
+    ).toBeInTheDocument();
+  }, 30000);
+
+  it('redirects unauthenticated nested route requests to /login and signs out back to /', async () => {
+    authState.isSignedIn = false;
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/visualizer/trace-99?view=graph']}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('heading', { name: /Welcome back/i })).toBeInTheDocument();
+    unmount();
+
+    authState.isSignedIn = true;
+    mockBackendApi('empty');
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(
+      await screen.findByText(/Total Coding Sessions/i, {}, { timeout: 15000 })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Logout/i }));
+    expect(authState.signOut).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByRole('heading', { level: 1, name: /Understand Code/i })
+    ).toBeInTheDocument();
+  }, 30000);
 });

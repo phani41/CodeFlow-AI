@@ -86,7 +86,13 @@ function AuthGate({ children }: { children: ReactNode }) {
   }
 
   if (!isSignedIn) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={{ from: `${location.pathname}${location.search}` }}
+        replace
+      />
+    );
   }
 
   return <Suspense fallback={<RouteLoadingFallback />}>{children}</Suspense>;
